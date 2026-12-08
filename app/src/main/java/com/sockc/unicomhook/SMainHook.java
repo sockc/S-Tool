@@ -93,6 +93,10 @@ public final class SMainHook
                             "com.sockc.unicomhook.TiktokHook"
                     ),
                     new HookEntry(
+                            "tiktok",
+                            "com.sockc.unicomhook.TiktokFeedHook"
+                    ),
+                    new HookEntry(
                             "qq",
                             "com.sockc.unicomhook.QQHook"
                     ),

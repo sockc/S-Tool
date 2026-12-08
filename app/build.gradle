@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1460
-        versionName "1.4.6"
+        versionCode 1470
+        versionName "1.4.7"
     }
 
     buildTypes {
@@ -67,4 +67,21 @@ def popupPolicyVerify = tasks.register('verifyMarketingPopupPolicy', JavaExec) {
 }
 tasks.matching { it.name == 'preBuild' }.configureEach {
     dependsOn popupPolicyVerify
+}
+
+// Feed policy runs on the JVM before each Android build.
+def tiktokPolicyCompile = tasks.register('compileTiktokFeedPolicyTest', JavaCompile) {
+    source file('src/main/java/com/sockc/unicomhook/TiktokFeedPolicy.java'),
+            rootProject.file('tools/TiktokFeedPolicyTest.java')
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir('tiktok-feed-policy-test/classes'))
+    options.encoding = 'UTF-8'
+}
+def tiktokPolicyVerify = tasks.register('verifyTiktokFeedPolicy', JavaExec) {
+    dependsOn tiktokPolicyCompile
+    classpath = files(tiktokPolicyCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.TiktokFeedPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn tiktokPolicyVerify
 }

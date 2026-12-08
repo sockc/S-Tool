@@ -286,3 +286,11 @@ GitHub Debug/Release 稳定签名使用：
 - 通过原生关闭控件处理 Dialog、PopupWindow、应用内明确浮层，不修改网络、广告 SDK、支付或订单业务。图像型弹窗缺少可靠标识时不操作；普通首页推广卡片尚不隐藏。
 - 授予 LSPosed 作用域后彻底结束目标 App 进程再打开。日志标签 S-Tool/MarketingPopup；不打印页面文字、账号及订单数据。
 - 规则自检：`bash tools/test-marketing-popup.sh`（JDK 17，无 Android SDK 依赖）。
+
+
+## V1.4.7 TikTok 推荐流过滤（实机待验）
+- TikTok 独立配置：保留原 SIM、登录处理，新增赞助视频、付费推广、预加载广告列表过滤；Shop、直播、图文过滤默认关闭。
+- 仅国际版主进程，按实际存在的 FeedItemList getter/setter 签名安装；保留正常视频、原始顺序、原列表和分页元数据，不更改单个视频广告标记。没有兼容入口则保留原内容。
+- 参考模型分析：https://github.com/niposch/revanced-tiktok-patches/blob/main/research/NOTES.md ，独立编写 LSPosed Java 反射实现。
+- 已补充可识别的 ConvertHelper 响应转换及同一字段一致性更新；其他直接字段路径、启动全屏广告尚未覆盖，动态插入广告、推荐关注卡片及 UI 自动跳过；全广告批次为空时实际翻页待验证。关闭对应开关并重启 TikTok 即恢复。
+- JVM 自检：gradle :app:verifyTiktokFeedPolicy；日志 S-Tool/TikTokFeed，不打印视频、账号或请求内容。

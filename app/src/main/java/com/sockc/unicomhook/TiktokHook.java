@@ -20,7 +20,8 @@ public class TiktokHook implements HookModule {
 
         XposedBridge.log(TAG + "已注入 TikTok，开启【无闪退版】免登录与区域越狱...");
 
-        try {
+        HookConfig config = HookConfig.load();
+        if (config.isEnabled("tiktok", "tiktok.sim")) try {
             // ==========================================
             // 1. 极其稳定的底层 SIM 卡环境伪装 (免拔卡)
             // ==========================================
@@ -43,6 +44,11 @@ public class TiktokHook implements HookModule {
                 @Override protected Object replaceHookedMethod(MethodHookParam param) { return "AT&T"; }
             });
 
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "SIM Hook 异常: " + t.getClass().getSimpleName());
+        }
+
+        if (config.isEnabled("tiktok", "tiktok.login")) try {
             // ==========================================
             // 2. 强制登录页“安乐死” (Hook onCreate)
             // ==========================================
