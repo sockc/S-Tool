@@ -65,6 +65,34 @@ final class AdRuntimeStats {
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);String k=pkg+"."+f+"."+e;
         return p.getInt(k+".day",0)==day()?p.getInt(k,0):0;
     }
+    static final class TodayEntry {
+        final String pkg,feature;
+        final long[] counts=new long[4];
+        TodayEntry(String p,String f){pkg=p;feature=f;}
+    }
+    static java.util.List<TodayEntry> todayEntries(Context c){
+        Map<String,?> all=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getAll();
+        Map<String,TodayEntry> rows=new java.util.LinkedHashMap<>();
+        String[] events={"requested","confirmed","filtered","fallback"};
+        java.util.List<String> features=new java.util.ArrayList<>(FeatureRegistry.universalCapabilities());
+        java.util.Collections.addAll(features,"taobao.cold_splash","taobao.warm_splash","tiktok.feed_ads","hello","yingyongbao");
+        int today=day();
+        for(Map.Entry<String,?> item:all.entrySet()){
+            if(!(item.getValue() instanceof Integer)||((Integer)item.getValue())<=0)continue;
+            String key=item.getKey();
+            for(int i=0;i<events.length;i++)for(String feature:features){
+                String suffix="."+feature+"."+events[i];if(!key.endsWith(suffix))continue;
+                String pkg=key.substring(0,key.length()-suffix.length());
+                if(!allowed(pkg,feature,events[i])||!Integer.valueOf(today).equals(all.get(key+".day")))continue;
+                TodayEntry row=rows.computeIfAbsent(pkg+"|"+feature,k->new TodayEntry(pkg,feature));
+                row.counts[i]=(Integer)item.getValue();
+            }
+        }
+        java.util.List<TodayEntry> list=new java.util.ArrayList<>(rows.values());
+        list.sort((a,b)->{int n=Long.compare(b.counts[1]+b.counts[2],a.counts[1]+a.counts[2]);return n!=0?n:(a.pkg+a.feature).compareTo(b.pkg+b.feature);});
+        return list;
+    }
+    static long[] todayTotals(Context c){long[] totals=new long[4];for(TodayEntry e:todayEntries(c))for(int i=0;i<4;i++)totals[i]+=e.counts[i];return totals;}
     static String summary(Context c,String pkg,String f) {
         String compat=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getString(pkg+"."+f+".compat","");
         return ("compatible".equals(compat)?"已匹配接口":"unsupported".equals(compat)?"接口不兼容":"待检测")

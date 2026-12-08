@@ -173,6 +173,14 @@ public final class AppSelectorActivity
         refreshMasterState();
         refreshBridgeStatus();
         refreshSelectedSummary();
+        String initial=getIntent().getStringExtra("initial_package");
+        if(initial!=null && searchInput!=null) {
+            for(AppItem item:allApps) if(initial.equals(item.packageName)){
+                if(item.system&&showSystemSwitch!=null)showSystemSwitch.setChecked(true);
+                searchInput.setText(initial);
+                break;
+            }
+        }
         rebuildAppList();
     }
 
