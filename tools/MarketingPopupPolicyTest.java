@@ -20,6 +20,9 @@ public final class MarketingPopupPolicyTest {
         expect(MarketingPopupPolicy.Category.NONE, "", true, false);
         expect(MarketingPopupPolicy.Category.HOME, "", true, true);
         expect(MarketingPopupPolicy.Category.NONE, "订单详情", true, true);
+        expect(MarketingPopupPolicy.Category.HOME, "广告图片", true, true);
+        expect(MarketingPopupPolicy.Category.NONE, "广告图片", false, true);
+        expect(MarketingPopupPolicy.Category.NONE, "图片 确认支付", true, true);
         check(MarketingPopupPolicy.closeControl("actionDialogClose", ""));
         check(MarketingPopupPolicy.closeControl("", "×"));
         check(!MarketingPopupPolicy.closeControl("actionDialogClose", "点击领取"));
@@ -28,6 +31,6 @@ public final class MarketingPopupPolicyTest {
         check(MarketingPopupPolicy.knownHelloClose("actionDialogClose"));
         check(MarketingPopupPolicy.modalContainer("promotion_popup", ""));
         check(!MarketingPopupPolicy.modalContainer("main_root", "LinearLayout"));
-        System.out.println("PASS 22 marketing popup policy cases");
+        System.out.println("PASS 25 marketing popup policy cases");
     }
 }

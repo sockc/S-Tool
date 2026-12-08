@@ -44,6 +44,28 @@ public abstract class XC_MethodHook {
             return returnEarly;
         }
 
+        static final class State {
+            final Object[] args;
+            final Object result;
+            final Throwable throwable;
+            final boolean early;
+            State(MethodHookParam p) {
+                args = p.args == null ? null : p.args.clone();
+                result = p.result;
+                throwable = p.throwable;
+                early = p.returnEarly;
+            }
+        }
+
+        State snapshot() { return new State(this); }
+
+        void restore(State state) {
+            args = state.args;
+            result = state.result;
+            throwable = state.throwable;
+            returnEarly = state.early;
+        }
+
         void resetReturnEarly() {
             returnEarly = false;
         }

@@ -256,6 +256,7 @@ public final class SMainHook
             HookConfig config,
             Context context
     ) {
+        AdRuntimeStats.initialize(context, lpparam.packageName);
         for (HookEntry entry : entries) {
             if (!FeatureRegistry.appliesToPackage(
                     entry.featureId,
@@ -286,6 +287,17 @@ public final class SMainHook
                 continue;
             }
 
+            if (FeatureRegistry.UNIVERSAL_TOOLS.equals(entry.featureId)
+                    && !config.isUniversalAppEnabled(entry.requiredSubFeatureId, lpparam.packageName)) continue;
+            if (FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(entry.requiredSubFeatureId)) {
+                boolean dedicated = ("com.taobao.taobao".equals(lpparam.packageName)
+                        && config.isEnabled("taobao", "taobao.cold_splash"))
+                        || ("com.tencent.android.qqdownloader".equals(lpparam.packageName)
+                        && config.isEnabled("yingyongbao"));
+                if (dedicated) continue;
+            }
+            String reportId = entry.requiredSubFeatureId != null ? entry.requiredSubFeatureId : entry.featureId;
+            if ("com.sockc.unicomhook.TiktokFeedHook".equals(entry.delegateClassName)) reportId = "tiktok.feed_ads";
             try {
                 Class<?> hookClass =
                         XposedHelpers.findClass(
@@ -314,7 +326,7 @@ public final class SMainHook
                 ConfigProvider.reportHookResult(
                         context,
                         lpparam.packageName,
-                        entry.featureId,
+                        reportId,
                         true,
                         null
                 );
@@ -337,7 +349,7 @@ public final class SMainHook
                 ConfigProvider.reportHookResult(
                         context,
                         lpparam.packageName,
-                        entry.featureId,
+                        reportId,
                         false,
                         summary
                 );

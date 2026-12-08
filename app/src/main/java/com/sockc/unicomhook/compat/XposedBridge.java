@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import io.github.libxposed.api.XposedInterface;
 
@@ -22,8 +23,13 @@ public final class XposedBridge {
 
     private static volatile XposedInterface xposedInterface;
 
-    private static final Map<Member, List<XC_MethodHook>> HOOKS =
-            new ConcurrentHashMap<>();
+    private static final Map<Member, Registration> HOOKS = new ConcurrentHashMap<>();
+    private static final Object REGISTER_LOCK = new Object();
+
+    private static final class Registration {
+        final CopyOnWriteArrayList<XC_MethodHook> callbacks = new CopyOnWriteArrayList<>();
+        XposedInterface.HookHandle handle;
+    }
 
     private XposedBridge() {
     }
@@ -57,110 +63,31 @@ public final class XposedBridge {
             );
         }
 
-        HOOKS.computeIfAbsent(
-                member,
-                key -> new ArrayList<>()
-        ).add(
-                callback
-        );
-
-        XposedInterface.HookHandle handle =
-                xposed.hook(
-                        (java.lang.reflect.Executable) member
-                ).intercept(
-                        chain -> {
-                            XC_MethodHook.MethodHookParam param =
-                                    new XC_MethodHook.MethodHookParam();
-
-                            param.method =
-                                    (Member) chain.getExecutable();
-                            param.thisObject =
-                                    chain.getThisObject();
-                            param.args =
-                                    chain.getArgs()
-                                            .toArray(
-                                                    new Object[0]
-                                            );
-
-                            List<XC_MethodHook> callbacks =
-                                    HOOKS.get(
-                                            member
-                                    );
-
-                            if (callbacks == null
-                                    || callbacks.isEmpty()) {
-                                return chain.proceed(
-                                        param.args
-                                );
-                            }
-
-                            int beforeCount = 0;
-
-                            for (XC_MethodHook hook
-                                    : new ArrayList<>(
-                                    callbacks
-                            )) {
-                                hook.beforeHookedMethod(
-                                        param
-                                );
-                                beforeCount++;
-
-                                if (param.isReturnEarly()) {
-                                    break;
-                                }
-                            }
-
-                            if (!param.isReturnEarly()) {
-                                try {
-                                    param.setResult(
-                                            chain.proceed(
-                                                    param.args
-                                            )
-                                    );
-                                } catch (Throwable throwable) {
-                                    param.setThrowable(
-                                            throwable
-                                    );
-                                }
-
-                                param.resetReturnEarly();
-                            }
-
-                            List<XC_MethodHook> afterCallbacks =
-                                    new ArrayList<>(
-                                            callbacks
-                                    );
-
-                            int last =
-                                    Math.min(
-                                            beforeCount,
-                                            afterCallbacks.size()
-                                    ) - 1;
-
-                            for (int i = last;
-                                    i >= 0;
-                                    i--) {
-                                afterCallbacks.get(i)
-                                        .afterHookedMethod(
-                                                param
-                                        );
-                            }
-
-                            if (param.hasThrowable()) {
-                                throw param.getThrowable();
-                            }
-
-                            return param.getResult();
-                        }
-                );
-
-        return callback.new Unhook(
-                new HookHandleWrapper(
-                        member,
-                        callback,
-                        handle
-                )
-        );
+        synchronized (REGISTER_LOCK) {
+            Registration existing = HOOKS.get(member);
+            if (existing != null) {
+                existing.callbacks.add(callback);
+                return callback.new Unhook(new HookHandleWrapper(member, callback, existing));
+            }
+            Registration registration = new Registration();
+            registration.callbacks.add(callback);
+            // Install a single native interceptor per Member. In-flight calls retain
+            // their own immutable callback snapshot, even during registration changes.
+            registration.handle = xposed.hook((java.lang.reflect.Executable) member)
+                    .intercept(chain -> {
+                        XC_MethodHook.MethodHookParam param = new XC_MethodHook.MethodHookParam();
+                        param.method = (Member) chain.getExecutable();
+                        param.thisObject = chain.getThisObject();
+                        param.args = chain.getArgs().toArray(new Object[0]);
+                        return HookDispatch.dispatch(param, registration.callbacks,
+                                args -> chain.proceed(args),
+                                (hook, error) -> log("回调异常已隔离 " + member.getName()
+                                        + " " + hook.getClass().getSimpleName() + " "
+                                        + error.getClass().getSimpleName()));
+                    });
+            HOOKS.put(member, registration);
+            return callback.new Unhook(new HookHandleWrapper(member, callback, registration));
+        }
     }
 
     public static Set<XC_MethodHook.Unhook> hookAllMethods(
@@ -274,31 +201,31 @@ public final class XposedBridge {
     static final class HookHandleWrapper {
         private final Member member;
         private final XC_MethodHook callback;
-        private final XposedInterface.HookHandle handle;
+        private final Registration registration;
+        private boolean removed;
 
-        HookHandleWrapper(
-                Member member,
-                XC_MethodHook callback,
-                XposedInterface.HookHandle handle
-        ) {
+        HookHandleWrapper(Member member, XC_MethodHook callback, Registration registration) {
             this.member = member;
             this.callback = callback;
-            this.handle = handle;
+            this.registration = registration;
         }
 
         void unhook() {
-            List<XC_MethodHook> list =
-                    HOOKS.get(
-                            member
-                    );
-
-            if (list != null) {
-                list.remove(
-                        callback
-                );
+            synchronized (REGISTER_LOCK) {
+                if (removed) return;
+                removed = true;
+                registration.callbacks.remove(callback);
+                if (registration.callbacks.isEmpty() && HOOKS.get(member) == registration) {
+                    try {
+                        registration.handle.unhook();
+                        HOOKS.remove(member, registration);
+                    } catch (Throwable t) {
+                        // Keep the empty registration so a subsequent hook does not
+                        // stack a second native interceptor on an uncertain handle.
+                        log("解除 Hook 失败 " + member.getName() + " " + t.getClass().getSimpleName());
+                    }
+                }
             }
-
-            handle.unhook();
         }
     }
 }

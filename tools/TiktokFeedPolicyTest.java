@@ -9,6 +9,9 @@ public final class TiktokFeedPolicyTest {
         public int brandOrganicType;
         public boolean isBrandedContent() { return brandedContentType > 0; }
     }
+    public static final class RawAd {
+        public long getAdId() { return 100L; }
+    }
     public static final class Video {
         boolean ad, pseudo, live, photo;
         public boolean _isAd, _isSoftAd;
@@ -31,7 +34,7 @@ public final class TiktokFeedPolicyTest {
         Video normal = new Video(), ad = new Video(), raw = new Video(), pseudo = new Video(),
                 transport = new Video(), soft = new Video(), paid = new Video(), shop = new Video(),
                 live = new Video(), photo = new Video(), blank = new Video();
-        ad.ad = true; raw.raw = new Object(); pseudo.pseudo = true;
+        ad.ad = true; raw.raw = new RawAd(); pseudo.pseudo = true;
         transport._isAd = true; soft._isSoftAd = true;
         paid.commerce = new Commerce(); paid.commerce.brandedContentType = 8;
         blank.commerce = new Commerce();
@@ -43,7 +46,10 @@ public final class TiktokFeedPolicyTest {
         List<?> input = Collections.unmodifiableList(Arrays.asList(ad, normal, raw, null, pseudo, transport, soft, paid, shop, live, photo));
         check(a.filter(input).equals(Arrays.asList(normal,null,paid,shop,live,photo)));
         check(input.size() == 11);
-        check(a.filter(Arrays.asList(ad, raw)).isEmpty());
+        List<?> allAds=Arrays.asList(ad, raw);
+        check(a.filter(allAds)==allAds);
+        Video emptyRaw=new Video(); emptyRaw.raw=new Object();
+        check(!a.shouldRemove(emptyRaw));
         check(policy(false,true,false,false,false).filter(input).size() == 10);
         check(policy(false,false,true,false,false).shouldRemove(shop));
         check(!policy(false,false,true,false,false).shouldRemove(paid));
@@ -54,6 +60,6 @@ public final class TiktokFeedPolicyTest {
         check(!policy(true,true,true,true,true).shouldRemove("Sponsored"));
         check(!policy(true,true,true,true,true).shouldRemove(blank));
         check(policy(false,false,false,false,false).filter(input) == input);
-        System.out.println("PASS 15 TikTok feed policy checks");
+        System.out.println("PASS 16 TikTok feed policy checks");
     }
 }

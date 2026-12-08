@@ -49,7 +49,8 @@ final class MarketingPopupPolicy {
                 "limitedtimeoffer")) return Category.HOME;
         // Historical Hello-specific red-packet dialog layout + exact close ID.
         // Allow this narrow fallback only when text is absent, never over business text.
-        if (hello && knownHelloPair && s.isEmpty()) return Category.HOME;
+        if (hello && knownHelloPair && (s.isEmpty() || s.equals("图片") || s.equals("image")
+                || s.equals("广告图片") || s.equals("推广图片"))) return Category.HOME;
         return Category.NONE;
     }
 

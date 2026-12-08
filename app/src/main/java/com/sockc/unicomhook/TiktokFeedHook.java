@@ -110,8 +110,10 @@ public final class TiktokFeedHook implements HookModule {
             } catch (Throwable t) {
                 XposedBridge.log(TAG + "response conversion unavailable " + t.getClass().getSimpleName());
             }
+            AdRuntimeStats.emit("tiktok.feed_ads",hooks==0?"unsupported":"compatible",1);
             XposedBridge.log(TAG + (hooks == 0 ? "unsupported feed ABI; untouched" : "active hooks=" + hooks));
         } catch (Throwable t) {
+            AdRuntimeStats.emit("tiktok.feed_ads","unsupported",1);
             XposedBridge.log(TAG + "unavailable; feed untouched " + t.getClass().getSimpleName());
         }
     }
@@ -151,13 +153,16 @@ public final class TiktokFeedHook implements HookModule {
         try {
             List<?> output = preload && !input.isEmpty() ? new ArrayList<>() : policy.filter(input);
             if (output != input) {
-                int count = removed.addAndGet(Math.max(0, input.size() - output.size()));
+                int delta=Math.max(0,input.size()-output.size());
+                AdRuntimeStats.emit("tiktok.feed_ads","filtered",delta);
+                int count = removed.addAndGet(delta);
                 if (count <= 20 || count % 25 == 0)
                     XposedBridge.log(TAG + "filtered list entries=" + count);
             }
             return output;
         } catch (Throwable t) {
             if (failures.incrementAndGet() >= 3) disabled = true;
+            AdRuntimeStats.emit("tiktok.feed_ads","fallback",1);
             XposedBridge.log(TAG + "filter failed; original list retained; disabled=" + disabled
                     + " " + t.getClass().getSimpleName());
             return input;

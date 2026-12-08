@@ -392,7 +392,7 @@ public final class UniversalSplashSkipHook
 
         try {
             success =
-                    best.clickTarget.performClick();
+                    NativeCloseGuard.click(best.clickTarget);
         } catch (Throwable throwable) {
             XposedBridge.log(
                     TAG
@@ -422,27 +422,21 @@ public final class UniversalSplashSkipHook
             return;
         }
 
-        boolean reported =
-                ConfigProvider.reportSplashSkip(
-                        activity,
-                        packageName,
-                        best.score
-                );
-
-        XposedBridge.log(
-                TAG
-                        + "clicked package="
-                        + packageName
-                        + " score="
-                        + best.score
-                        + " source="
-                        + source
-                        + " view="
-                        + best.sourceView.getClass()
-                        .getName()
-                        + " report="
-                        + reported
-        );
+        AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,"requested",1);
+        Handler verifier = new Handler(Looper.getMainLooper());
+        verifier.postDelayed(() -> {
+            try {
+                if (activity.isFinishing() || activity.isDestroyed()
+                        || !best.clickTarget.isAttachedToWindow() || !best.clickTarget.isShown()
+                        || !best.sourceView.isShown()) {
+                    ConfigProvider.reportSplashSkip(activity, packageName, best.score);
+                    AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,"confirmed",1);
+                } else {
+                    AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,"fallback",1);
+                    XposedBridge.log(TAG + "native click not confirmed package=" + packageName);
+                }
+            } catch (Throwable ignored) {}
+        }, 350L);
     }
 
     private Candidate findBestCandidate(
