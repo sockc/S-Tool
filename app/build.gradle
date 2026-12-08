@@ -51,3 +51,20 @@ dependencies {
     implementation 'io.github.libxposed:interface:101.0.0'
     implementation 'io.github.libxposed:service:101.0.0'
 }
+
+// Pure JVM policy test: run on every Android build, without an emulator or test dependency.
+def popupPolicyCompile = tasks.register('compileMarketingPopupPolicyTest', JavaCompile) {
+    source file('src/main/java/com/sockc/unicomhook/MarketingPopupPolicy.java'),
+            rootProject.file('tools/MarketingPopupPolicyTest.java')
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir('marketing-popup-policy-test/classes'))
+    options.encoding = 'UTF-8'
+}
+def popupPolicyVerify = tasks.register('verifyMarketingPopupPolicy', JavaExec) {
+    dependsOn popupPolicyCompile
+    classpath = files(popupPolicyCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.MarketingPopupPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn popupPolicyVerify
+}
