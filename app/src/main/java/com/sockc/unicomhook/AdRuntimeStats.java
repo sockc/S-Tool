@@ -34,8 +34,10 @@ final class AdRuntimeStats {
         if(context==null||!allowed(packageName,feature,event)||count<=0) return;
         String key=feature+"|"+event;
         pending.put(key,Math.min(10000,pending.getOrDefault(key,0)+Math.min(count,10000)));
-        if(worker==null) { HandlerThread t=new HandlerThread("S-Tool-AdStats"); t.start(); worker=new Handler(t.getLooper()); }
-        if(!scheduled) { scheduled=true;worker.postDelayed(AdRuntimeStats::flush,250); }
+        try {
+            if(worker==null) { HandlerThread t=new HandlerThread("S-Tool-AdStats"); t.start(); worker=new Handler(t.getLooper()); }
+            if(!scheduled) { scheduled=worker.postDelayed(AdRuntimeStats::flush,250); }
+        } catch(Throwable ignored) { pending.clear(); scheduled=false; }
     }
     private static void flush() {
         Map<String,Integer> copy;Context c;String pkg;

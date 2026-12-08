@@ -57,6 +57,11 @@ final class SplashSessionHook {
         XposedHelpers.findAndHookMethod(Activity.class, "onDestroy", new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) { safe(() -> stop((Activity)p.thisObject)); }
         });
+        if(cold) AdRuntimeStats.emit(feature(true),"compatible",1);
+        if(warm && "com.taobao.taobao".equals(pkg)) AdRuntimeStats.emit(feature(false),"compatible",1);
+    }
+    private String feature(boolean c) {
+        return "com.taobao.taobao".equals(pkg)?(c?"taobao.cold_splash":"taobao.warm_splash"):"yingyongbao";
     }
     private void safe(Runnable r) {
         try { if (Looper.myLooper()==Looper.getMainLooper()) r.run(); else handler.post(() -> safe(r)); }
@@ -69,18 +74,21 @@ final class SplashSessionHook {
         Session s=new Session(a,root,isCold);
         sessions.put(a,s);
         if(root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().addOnGlobalLayoutListener(s.listener);
-        handler.post(s.tick);
+        s.schedule();
     }
     private void stop(Activity a) {
         Session s=sessions.remove(a);
-        if(s!=null) s.close();
+        if(s!=null) {
+            if(s.target!=null && (a.isFinishing() || a.isDestroyed() || !visible(s.target))) s.confirm();
+            s.close();
+        }
     }
     private final class Session {
         final Activity activity;
         final View root;
         final boolean isCold;
         final long began=SystemClock.elapsedRealtime();
-        boolean active=true, queued;
+        boolean active=true, queued, confirmed;
         long lastScan, lastClick;
         int clicks;
         View target;
@@ -103,10 +111,13 @@ final class SplashSessionHook {
             long now=SystemClock.elapsedRealtime();
             lastScan=now;
             if(activity.isDestroyed() || activity.isFinishing()) { stop(activity); return; }
-            if(now-began> (isCold?10000:5500)) { stop(activity); return; }
+            if(now-began> (isCold?10000:5500)) {
+                if(clicks>0&&!confirmed) AdRuntimeStats.emit(feature(isCold),"fallback",1);
+                stop(activity); return;
+            }
             if(target!=null && !visible(target)) {
                 if(++missing>=2) {
-                    XposedBridge.log(TAG+"confirmed control gone package="+pkg+" cold="+isCold+" elapsed="+(now-began));
+                    confirm();
                     stop(activity);return;
                 }
             } else missing=0;
@@ -114,13 +125,20 @@ final class SplashSessionHook {
                 View candidate=find(root,root,SplashDecision.context(activity.getClass().getName()),new int[]{0},0);
                 if(candidate!=null && (target==null || candidate==target)) {
                     lastClick=now; clicks++;
-                    if(candidate.performClick()) {
+                    if(NativeCloseGuard.click(candidate)) {
+                        AdRuntimeStats.emit(feature(isCold),"requested",1);
                         target=candidate;
                         XposedBridge.log(TAG+"native skip requested package="+pkg+" cold="+isCold);
                     }
                 }
             }
             queued=true; handler.postDelayed(tick,200);
+        }
+        void confirm() {
+            if(confirmed) return;
+            confirmed=true;
+            AdRuntimeStats.emit(feature(isCold),"confirmed",1);
+            XposedBridge.log(TAG+"confirmed control gone package="+pkg+" cold="+isCold+" elapsed="+(SystemClock.elapsedRealtime()-began));
         }
         void close() {
             active=false;handler.removeCallbacks(tick);

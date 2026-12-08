@@ -82,10 +82,13 @@ public final class MarketingPopupHook implements HookModule {
             hooks += hook(Activity.class, "onDestroy", activityStop());
             if (hooks == 0) throw new IllegalStateException("No popup UI hooks installed");
             installed = true;
+            AdRuntimeStats.emit(statFeature(),"compatible",1);
             XposedBridge.log(TAG + "enabled package=" + pkg + " specific=" + specific
                     + " universal=" + universal + " hooks=" + hooks);
         }
     }
+
+    private String statFeature() { return specific ? "hello" : FeatureRegistry.UNIVERSAL_MARKETING_POPUP; }
 
     private int hook(Class<?> owner, String name, Object... args) {
         try {
@@ -135,7 +138,7 @@ public final class MarketingPopupHook implements HookModule {
         // Reset only on a fresh native show, allowing the same window to appear again.
         clicked.keySet().removeIf(v -> descendantOf(v, root));
         attempts.keySet().removeIf(v -> descendantOf(v, root));
-        for (long delay : new long[]{0, 100, 300, 700, 1500, 3000, 6000}) {
+        for (long delay : new long[]{0, 100, 300, 700, 1500, 3000, 6000, 10000, 15000}) {
             handler.postDelayed(() -> guarded(() -> {
                 Object o = ownerRef.get();
                 View r = rootRef.get();
@@ -263,10 +266,22 @@ public final class MarketingPopupHook implements HookModule {
         // Mark before clicking to prevent synchronous re-entry.
         clicked.put(click, true);
         boolean success = false;
-        try { success = click.performClick(); }
+        try { success = NativeCloseGuard.click(click); }
         finally { if (!success) clicked.remove(click); }
         if (success) {
             if (!"activity".equals(source)) clicked.put(panel, true);
+            AdRuntimeStats.emit(statFeature(),"requested",1);
+            WeakReference<View> panelRef=new WeakReference<>(panel);
+            WeakReference<View> clickRef=new WeakReference<>(click);
+            handler.postDelayed(() -> guarded(() -> {
+                View a=panelRef.get(), b=clickRef.get();
+                if(a==null||b==null||!visible(a)||!visible(b)) {
+                    AdRuntimeStats.emit(statFeature(),"confirmed",1);
+                } else {
+                    // Keep the dedupe marker: do not blindly hammer a close button.
+                    AdRuntimeStats.emit(statFeature(),"fallback",1);
+                }
+            }), 400);
             XposedBridge.log(TAG + "native close package=" + pkg + " category=" + category
                     + " source=" + source + " closeId=" + id(close));
         }

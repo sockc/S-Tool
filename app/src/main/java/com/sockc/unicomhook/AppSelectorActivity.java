@@ -968,6 +968,12 @@ public final class AppSelectorActivity
                 topMargin(dp(3))
         );
 
+        if (FeatureRegistry.UNIVERSAL_MARKETING_POPUP.equals(capabilityId)
+                || FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(capabilityId)) {
+            copy.addView(text(AdRuntimeStats.summary(this,item.packageName,capabilityId),
+                    11,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(3)));
+        }
+
         if (FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(
                 capabilityId
         )) {

@@ -22,7 +22,7 @@ final class TiktokFeedPolicy {
     }
 
     private static final String[] METHODS = {
-            "isAd", "isSoftAd", "isPseudoAd", "getAwemeRawAd",
+            "isAd", "isSoftAd", "isPseudoAd", "getAwemeRawAd", "getAdId", "getCreativeId",
             "getCommerceVideoAuthInfo", "isBrandedContent", "isBrandOrganicContent",
             "getProductsCount", "getProductsInfo", "getIsLiveHasProduct",
             "isLive", "isImage", "isPhotoMode"
@@ -83,11 +83,14 @@ final class TiktokFeedPolicy {
     private boolean positive(Object value) { return value instanceof Number && ((Number)value).longValue() > 0L; }
     private boolean present(Object value) { return value instanceof Collection && !((Collection<?>)value).isEmpty(); }
 
+    private boolean confirmedRawAd(Object raw) {
+        return raw != null && (positive(call(raw, "getAdId")) || positive(call(raw, "getCreativeId")));
+    }
     boolean shouldRemove(Object item) {
         if (item == null || !aweme.isInstance(item)) return false;
         if (options.ads && (flag(call(item, "isAd")) || flag(call(item, "isSoftAd"))
                 || flag(call(item, "isPseudoAd")) || flag(field(item, "_isAd"))
-                || flag(field(item, "_isSoftAd")) || call(item, "getAwemeRawAd") != null)) return true;
+                || flag(field(item, "_isSoftAd")) || confirmedRawAd(call(item, "getAwemeRawAd")))) return true;
         if (options.paid) {
             Object commerce = call(item, "getCommerceVideoAuthInfo");
             if (flag(call(commerce, "isBrandedContent")) || flag(call(commerce, "isBrandOrganicContent"))
@@ -114,6 +117,8 @@ final class TiktokFeedPolicy {
                 }
             } else if (output != null) output.add(item);
         }
-        return output == null ? input : output;
+        // Preserve an all-filtered batch until native cursor/refresh behavior
+        // is verified on-device. Never create an empty primary feed response.
+        return output == null || output.isEmpty() ? input : output;
     }
 }
