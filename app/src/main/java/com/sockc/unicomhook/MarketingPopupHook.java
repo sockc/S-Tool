@@ -39,7 +39,7 @@ public final class MarketingPopupHook implements HookModule {
     private final Map<Object, Integer> presentations = new WeakHashMap<>();
     private int sequence;
     private String pkg;
-    private boolean hello, specific, universal;
+    private boolean hello, specific, universal, notification;
     private HookConfig config;
 
     @Override public void handleLoadPackage(LoadPackageParam p) {
@@ -53,7 +53,9 @@ public final class MarketingPopupHook implements HookModule {
         specific = hello && config.isEnabled("hello");
         universal = config.isEnabled(FeatureRegistry.UNIVERSAL_TOOLS)
                 && config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_MARKETING_POPUP, pkg);
-        if (!specific && !universal) return;
+        notification = config.isEnabled(FeatureRegistry.UNIVERSAL_TOOLS)
+                && config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT, pkg);
+        if (!specific && !universal && !notification) return;
 
         synchronized (MarketingPopupHook.class) {
             if (installed) return;
@@ -82,7 +84,8 @@ public final class MarketingPopupHook implements HookModule {
             hooks += hook(Activity.class, "onDestroy", activityStop());
             if (hooks == 0) throw new IllegalStateException("No popup UI hooks installed");
             installed = true;
-            AdRuntimeStats.emit(statFeature(),"compatible",1);
+            if (specific || universal) AdRuntimeStats.emit(statFeature(),"compatible",1);
+            if (notification) AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT,"compatible",1);
             XposedBridge.log(TAG + "enabled package=" + pkg + " specific=" + specific
                     + " universal=" + universal + " hooks=" + hooks);
         }
@@ -199,6 +202,8 @@ public final class MarketingPopupHook implements HookModule {
     private static final class Snapshot {
         final StringBuilder content = new StringBuilder();
         final List<View> closes = new ArrayList<>();
+        final List<View> notificationCloses = new ArrayList<>();
+        boolean notificationPositive;
         int count;
         boolean knownLayout, truncated;
     }
@@ -212,7 +217,9 @@ public final class MarketingPopupHook implements HookModule {
         }
         Snapshot s = new Snapshot();
         collect(root, s, 0);
-        if (s.truncated || s.closes.isEmpty()) return;
+        if (s.truncated) return;
+        if (tryNotification(root,s,source)) return;
+        if (NotificationPromptPolicy.eligible(s.content.toString(),s.notificationPositive)) return;
         for (View close : s.closes) {
             View click = clickTarget(close);
             if (click == null || !descendantOf(click, root) || Boolean.TRUE.equals(clicked.get(click))) continue;
@@ -223,10 +230,14 @@ public final class MarketingPopupHook implements HookModule {
     private boolean scanOverlays(View v, View root, String source, int[] visited, int depth) {
         if (!visible(v) || depth > 32 || ++visited[0] > 1000) return false;
         // Never use text from the Activity background as promotion evidence.
-        if (v != root && MarketingPopupPolicy.modalContainer(id(v), v.getClass().getSimpleName())) {
+        boolean modal=MarketingPopupPolicy.modalContainer(id(v), v.getClass().getSimpleName());
+        boolean banner=notification && NotificationPromptPolicy.bannerContainer(id(v),v.getClass().getSimpleName());
+        if (v != root && (modal || banner)) {
             Snapshot local = new Snapshot();
             collect(v, local, 0);
             if (!local.truncated) {
+                if (tryNotification(v,local,source)) return true;
+                if (!modal || NotificationPromptPolicy.eligible(local.content.toString(),local.notificationPositive)) return false;
                 for (View close : local.closes) {
                     View click = clickTarget(close);
                     if (click != null && descendantOf(click, v)
@@ -254,10 +265,51 @@ public final class MarketingPopupHook implements HookModule {
         return false;
     }
 
+    private boolean tryNotification(View panel, Snapshot s, String source) {
+        if (!notification || !NotificationPromptPolicy.eligible(s.content.toString(),s.notificationPositive)) return false;
+        View best=null;
+        int bestRank=0;
+        for (View close:s.notificationCloses) {
+            int rank=NotificationPromptPolicy.declineRank(id(close),label(close));
+            if (rank<=bestRank) continue;
+            View click=notificationClickTarget(close,panel,rank);
+            if (click!=null && !Boolean.TRUE.equals(clicked.get(click))) {
+                best=click;bestRank=rank;
+            }
+        }
+        if(best==null) return false;
+        return performClose(panel,best,FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT,source,"notification_prompt");
+    }
+
+    private String label(View v) {
+        CharSequence value=v instanceof TextView?((TextView)v).getText():v.getContentDescription();
+        return value==null?"":value.toString();
+    }
+
+    private View notificationClickTarget(View source,View panel,int rank) {
+        View v=source;
+        for(int i=0;i<3&&v!=null&&v!=panel;i++) {
+            float density=v.getResources().getDisplayMetrics().density;
+            // Explicit decline buttons can be full width; icon-only closes stay small.
+            if(v.isClickable()&&v.isEnabled()&&visible(v)&&v.getWidth()<=(rank>=2?420:120)*density
+                    &&v.getHeight()<=96*density && descendantOf(v,panel)) {
+                if (v!=source && v instanceof ViewGroup && ((ViewGroup)v).getChildCount()>1) return null;
+                if (NotificationPromptPolicy.positive(label(v))) return null;
+                return v;
+            }
+            ViewParent parent=v.getParent();v=parent instanceof View?(View)parent:null;
+        }
+        return null;
+    }
+
     private boolean tryClose(View panel, View click, View close, Snapshot s, String source) {
         boolean known = s.knownLayout && MarketingPopupPolicy.knownHelloClose(id(close));
         MarketingPopupPolicy.Category category = MarketingPopupPolicy.classify(s.content.toString(), hello, known);
         if (!enabled(category)) return false;
+        return performClose(panel,click,statFeature(),source,category.name());
+    }
+
+    private boolean performClose(View panel,View click,String feature,String source,String category) {
         long now = SystemClock.elapsedRealtime();
         Long last = attempts.get(click);
         if (last != null && now - last < 1200L) return false;
@@ -270,20 +322,20 @@ public final class MarketingPopupHook implements HookModule {
         finally { if (!success) clicked.remove(click); }
         if (success) {
             if (!"activity".equals(source)) clicked.put(panel, true);
-            AdRuntimeStats.emit(statFeature(),"requested",1);
+            AdRuntimeStats.emit(feature,"requested",1);
             WeakReference<View> panelRef=new WeakReference<>(panel);
             WeakReference<View> clickRef=new WeakReference<>(click);
             handler.postDelayed(() -> guarded(() -> {
                 View a=panelRef.get(), b=clickRef.get();
                 if(a==null||b==null||!visible(a)||!visible(b)) {
-                    AdRuntimeStats.emit(statFeature(),"confirmed",1);
+                    AdRuntimeStats.emit(feature,"confirmed",1);
                 } else {
                     // Keep the dedupe marker: do not blindly hammer a close button.
-                    AdRuntimeStats.emit(statFeature(),"fallback",1);
+                    AdRuntimeStats.emit(feature,"fallback",1);
                 }
             }), 400);
             XposedBridge.log(TAG + "native close package=" + pkg + " category=" + category
-                    + " source=" + source + " closeId=" + id(close));
+                    + " source=" + source + " closeId=" + id(click));
         }
         return success;
     }
@@ -309,6 +361,9 @@ public final class MarketingPopupHook implements HookModule {
         CharSequence value = v instanceof TextView ? ((TextView)v).getText() : desc;
         String label = value == null ? "" : value.toString();
         if (MarketingPopupPolicy.knownHelloLayout(rid)) s.knownLayout = true;
+        if (NotificationPromptPolicy.positive(label)) s.notificationPositive=true;
+        int decline=NotificationPromptPolicy.declineRank(rid,label);
+        if(decline>0 && s.notificationCloses.size()<16) s.notificationCloses.add(v);
         boolean close = MarketingPopupPolicy.closeControl(rid, label);
         if (!close) {
             append(s, label);

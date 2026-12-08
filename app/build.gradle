@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1480
-        versionName "1.4.8"
+        versionCode 1490
+        versionName "1.4.9"
     }
 
     buildTypes {
