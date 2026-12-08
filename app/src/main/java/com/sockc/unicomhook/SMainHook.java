@@ -63,6 +63,15 @@ public final class SMainHook
                             "com.sockc.unicomhook.UniversalSplashSkipHook"
                     ),
                     new HookEntry(
+                            FeatureRegistry.UNIVERSAL_TOOLS,
+                            FeatureRegistry.UNIVERSAL_MARKETING_POPUP,
+                            "com.sockc.unicomhook.MarketingPopupHook"
+                    ),
+                    new HookEntry(
+                            "hello",
+                            "com.sockc.unicomhook.HelloHook"
+                    ),
+                    new HookEntry(
                             "unicom",
                             "com.sockc.unicomhook.UnicomHook"
                     ),

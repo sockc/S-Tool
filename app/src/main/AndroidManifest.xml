@@ -24,6 +24,7 @@
         <package android:name="com.changhong.ssc.cookbook" />
         <package android:name="com.airvoy.airvoy" />
         <package android:name="com.firsty.app" />
+        <package android:name="com.jingyao.easybike" />
     </queries>
 
     <application

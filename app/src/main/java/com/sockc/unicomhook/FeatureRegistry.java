@@ -28,6 +28,11 @@ public final class FeatureRegistry {
     public static final String UNIVERSAL_SPLASH_SKIP =
             "universal_tools.splash_skip";
 
+    public static final String UNIVERSAL_MARKETING_POPUP =
+            "universal_tools.marketing_popup";
+    public static final String MARKETING_POPUP_APP_PREFIX =
+            "universal_tools.marketing_popup.app.";
+
     public static final String LOCATION_APP_PREFIX =
             "universal_privacy.location.app.";
     public static final String SCREENSHOT_APP_PREFIX =
@@ -51,7 +56,8 @@ public final class FeatureRegistry {
                     UNIVERSAL_DEVICE_ID,
                     UNIVERSAL_FILE_MEDIA,
                     UNIVERSAL_APP_LIST,
-                    UNIVERSAL_SPLASH_SKIP
+                    UNIVERSAL_SPLASH_SKIP,
+                    UNIVERSAL_MARKETING_POPUP
             ));
 
     public static final class SubFeature {
@@ -250,8 +256,27 @@ public final class FeatureRegistry {
                                             "通用开屏广告跳过",
                                             "冷启动前 10 秒仅扫描可见 UI，高置信度识别后执行一次原生点击",
                                             false
+                                    ),
+                                    sub(
+                                            UNIVERSAL_MARKETING_POPUP,
+                                            "通用营销弹窗关闭",
+                                            "按 App 启用；明确营销内容及关闭控件才执行原生点击",
+                                            false
                                     )
                             )
+                    ),
+                    featureWithSubs(
+                            "hello",
+                            "哈啰",
+                            "首页营销弹窗专项处理；不拦截扫码、支付、定位和换电",
+                            false,
+                            Arrays.asList(
+                                    sub("hello.home_popup", "首页营销弹窗", "识别明确的营销浮层及哈啰专用控件组合"),
+                                    sub("hello.reward_popup", "红包及优惠券弹窗", "识别明确的红包、优惠券推广"),
+                                    sub("hello.ride_popup", "顺风车推广弹窗", "识别新车主权益、接单奖励等推广"),
+                                    sub("hello.loan_popup", "借钱推广弹窗", "仅关闭明确的贷款推广，不处理借款业务", false)
+                            ),
+                            "com.jingyao.easybike"
                     ),
                     featureWithSubs(
                             "unicom",
@@ -639,6 +664,10 @@ public final class FeatureRegistry {
                 capabilityId
         )) {
             return SPLASH_SKIP_APP_PREFIX;
+        }
+
+        if (UNIVERSAL_MARKETING_POPUP.equals(capabilityId)) {
+            return MARKETING_POPUP_APP_PREFIX;
         }
 
         return LOCATION_APP_PREFIX;
