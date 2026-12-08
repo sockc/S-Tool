@@ -349,10 +349,20 @@ public final class FeatureRegistry {
                             ),
                             "com.taobao.taobao"
                     ),
-                    feature(
+                    featureWithSubs(
                             "tiktok",
                             "TikTok",
-                            "区域环境处理与登录界面处理",
+                            "区域环境、登录界面与推荐流过滤",
+                            Arrays.asList(
+                                    sub("tiktok.sim", "SIM 卡区域伪装", "保留原区域环境处理"),
+                                    sub("tiktok.login", "免登录弹窗", "保留原登录界面处理"),
+                                    sub("tiktok.feed_ads", "屏蔽赞助视频", "按视频模型广告标记过滤推荐流"),
+                                    sub("tiktok.paid_promotion", "屏蔽付费推广视频", "按原生品牌合作声明过滤"),
+                                    sub("tiktok.preload_ads", "屏蔽预加载广告", "清理独立预加载广告列表；不阻断启动状态机"),
+                                    sub("tiktok.shop", "屏蔽 TikTok Shop 带货", "仅识别明确商品模型", false),
+                                    sub("tiktok.live", "屏蔽直播推荐", "仅识别原生直播标记", false),
+                                    sub("tiktok.photos", "屏蔽图文视频", "仅识别原生图文标记", false)
+                            ),
                             "com.zhiliaoapp.musically"
                     ),
                     feature(
