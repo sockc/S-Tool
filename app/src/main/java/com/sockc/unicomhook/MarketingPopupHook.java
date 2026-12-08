@@ -6,7 +6,6 @@ import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -134,8 +133,8 @@ public final class MarketingPopupHook implements HookModule {
         WeakReference<Object> ownerRef = new WeakReference<>(owner);
         WeakReference<View> rootRef = new WeakReference<>(root);
         // Reset only on a fresh native show, allowing the same window to appear again.
-        clicked.remove(root);
-        attempts.remove(root);
+        clicked.keySet().removeIf(v -> descendantOf(v, root));
+        attempts.keySet().removeIf(v -> descendantOf(v, root));
         for (long delay : new long[]{0, 100, 300, 700, 1500, 3000, 6000}) {
             handler.postDelayed(() -> guarded(() -> {
                 Object o = ownerRef.get();
@@ -171,13 +170,16 @@ public final class MarketingPopupHook implements HookModule {
         long last;
         boolean pending;
         final ViewTreeObserver.OnGlobalLayoutListener listener = this::schedule;
-        final Runnable task = () -> guarded(() -> {
-            pending = false;
-            if (!active) return;
-            last = SystemClock.elapsedRealtime();
-            scan(root, false, "activity");
-        });
-        Session(View root) { this.root = root; }
+        final Runnable task;
+        Session(View root) {
+            this.root = root;
+            task = () -> guarded(() -> {
+                pending = false;
+                if (!active) return;
+                last = SystemClock.elapsedRealtime();
+                scan(root, false, "activity");
+            });
+        }
         void schedule() {
             if (!active || pending) return;
             pending = true;
@@ -199,34 +201,54 @@ public final class MarketingPopupHook implements HookModule {
     }
 
     private void scan(View root, boolean separateWindow, String source) {
+        clicked.keySet().removeIf(v -> v == null || !v.isAttachedToWindow() || !v.isShown());
         if (!visible(root) || (separateWindow && Boolean.TRUE.equals(clicked.get(root)))) return;
+        if (!separateWindow) {
+            scanOverlays(root, root, source, new int[]{0}, 0);
+            return;
+        }
         Snapshot s = new Snapshot();
         collect(root, s, 0);
         if (s.truncated || s.closes.isEmpty()) return;
         for (View close : s.closes) {
             View click = clickTarget(close);
-            if (click == null || Boolean.TRUE.equals(clicked.get(click))) continue;
-            if (separateWindow) {
-                if (tryClose(root, click, close, s, source)) return;
-            } else {
-                // Activity background text is not evidence. Only inspect an explicitly
-                // identified overlay ancestor below the whole Activity decor root.
-                ViewParent parent = close.getParent();
-                for (int depth = 0; parent instanceof View && parent != root && depth < 8; depth++) {
-                    View panel = (View) parent;
-                    if (MarketingPopupPolicy.modalContainer(id(panel), panel.getClass().getSimpleName())) {
-                        Snapshot local = new Snapshot();
-                        collect(panel, local, 0);
-                        if (!local.truncated && tryClose(panel, click, close, local, source)) return;
-                        break;
-                    }
-                    parent = panel.getParent();
+            if (click == null || !descendantOf(click, root) || Boolean.TRUE.equals(clicked.get(click))) continue;
+            if (tryClose(root, click, close, s, source)) return;
+        }
+    }
+
+    private boolean scanOverlays(View v, View root, String source, int[] visited, int depth) {
+        if (!visible(v) || depth > 32 || ++visited[0] > 1000) return false;
+        // Never use text from the Activity background as promotion evidence.
+        if (v != root && MarketingPopupPolicy.modalContainer(id(v), v.getClass().getSimpleName())) {
+            Snapshot local = new Snapshot();
+            collect(v, local, 0);
+            if (!local.truncated) {
+                for (View close : local.closes) {
+                    View click = clickTarget(close);
+                    if (click != null && descendantOf(click, v)
+                            && !Boolean.TRUE.equals(clicked.get(click))
+                            && tryClose(v, click, close, local, source)) return true;
                 }
             }
         }
-        // Re-enable a previously clicked inline button only when it was actually
-        // detached or hidden. A normal window can be presented again via show().
-        clicked.keySet().removeIf(v -> v == null || !v.isAttachedToWindow() || !v.isShown());
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)v;
+            // Last-added overlay children normally render above the business page.
+            for (int i = group.getChildCount() - 1; i >= 0 && visited[0] <= 1000; i--) {
+                if (scanOverlays(group.getChildAt(i), root, source, visited, depth + 1)) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean descendantOf(View child, View root) {
+        for (View v = child; v != null;) {
+            if (v == root) return true;
+            ViewParent parent = v.getParent();
+            v = parent instanceof View ? (View)parent : null;
+        }
+        return false;
     }
 
     private boolean tryClose(View panel, View click, View close, Snapshot s, String source) {
@@ -269,8 +291,8 @@ public final class MarketingPopupHook implements HookModule {
         if (depth > 32 || ++s.count > MAX_NODES) { s.truncated = true; return; }
         String rid = id(v);
         CharSequence desc = v.getContentDescription();
-        String label = v instanceof TextView ? ((TextView)v).getText().toString()
-                : desc == null ? "" : desc.toString();
+        CharSequence value = v instanceof TextView ? ((TextView)v).getText() : desc;
+        String label = value == null ? "" : value.toString();
         if (MarketingPopupPolicy.knownHelloLayout(rid)) s.knownLayout = true;
         boolean close = MarketingPopupPolicy.closeControl(rid, label);
         if (!close) {
