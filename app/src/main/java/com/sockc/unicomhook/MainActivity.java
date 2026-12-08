@@ -268,6 +268,15 @@ public final class MainActivity extends Activity {
         );
 
         root.addView(
+                buildUniversalMenuCard(
+                        FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT,
+                        "通用通知引导屏蔽",
+                        "按应用选择；优先不再提醒、暂不开启，不改变已有通知权限"
+                ),
+                topMargin(dp(10))
+        );
+
+        root.addView(
                 sectionTitle("短信增强"),
                 topMargin(dp(24))
         );

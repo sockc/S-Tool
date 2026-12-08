@@ -969,6 +969,7 @@ public final class AppSelectorActivity
         );
 
         if (FeatureRegistry.UNIVERSAL_MARKETING_POPUP.equals(capabilityId)
+                || FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT.equals(capabilityId)
                 || FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(capabilityId)) {
             copy.addView(text(AdRuntimeStats.summary(this,item.packageName,capabilityId),
                     11,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(3)));
@@ -1659,6 +1660,12 @@ public final class AppSelectorActivity
             return "严格模式：只在目标 App 冷启动后的前 10 秒扫描可见 UI；"
                     + "综合“跳过/关闭广告”文字、resource-id、广告上下文和屏幕位置评分，达到阈值后最多执行一次 performClick()。"
                     + "不 Hook 广告 SDK、不修改启动回调或状态机。";
+        }
+
+        if (FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT.equals(capabilityId)) {
+            return "仅关闭明确的 App 内通知/推送授权引导及专用通知引导横幅；优先点击不再提醒、暂不开启。"
+                    + "不申请、撤销或伪造系统权限，不拦截正常通知和用户手动设置。"
+                    + "修改后彻底结束目标 App 再打开。";
         }
 
         if (FeatureRegistry.UNIVERSAL_MARKETING_POPUP.equals(capabilityId)) {

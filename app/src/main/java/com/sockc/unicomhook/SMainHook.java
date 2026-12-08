@@ -68,6 +68,11 @@ public final class SMainHook
                             "com.sockc.unicomhook.MarketingPopupHook"
                     ),
                     new HookEntry(
+                            FeatureRegistry.UNIVERSAL_TOOLS,
+                            FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT,
+                            "com.sockc.unicomhook.MarketingPopupHook"
+                    ),
+                    new HookEntry(
                             "hello",
                             "com.sockc.unicomhook.HelloHook"
                     ),

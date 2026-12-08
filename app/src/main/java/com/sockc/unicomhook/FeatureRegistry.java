@@ -30,6 +30,8 @@ public final class FeatureRegistry {
 
     public static final String UNIVERSAL_MARKETING_POPUP =
             "universal_tools.marketing_popup";
+    public static final String UNIVERSAL_NOTIFICATION_PROMPT = "universal_tools.notification_prompt";
+    public static final String NOTIFICATION_PROMPT_APP_PREFIX = "universal_tools.notification_prompt.app.";
     public static final String MARKETING_POPUP_APP_PREFIX =
             "universal_tools.marketing_popup.app.";
 
@@ -57,7 +59,8 @@ public final class FeatureRegistry {
                     UNIVERSAL_FILE_MEDIA,
                     UNIVERSAL_APP_LIST,
                     UNIVERSAL_SPLASH_SKIP,
-                    UNIVERSAL_MARKETING_POPUP
+                    UNIVERSAL_MARKETING_POPUP,
+                    UNIVERSAL_NOTIFICATION_PROMPT
             ));
 
     public static final class SubFeature {
@@ -262,7 +265,10 @@ public final class FeatureRegistry {
                                             "通用营销弹窗关闭",
                                             "按 App 启用；明确营销内容及关闭控件才执行原生点击",
                                             false
-                                    )
+                                    ),
+                                    sub(UNIVERSAL_NOTIFICATION_PROMPT, "通用通知引导屏蔽",
+                                            "关闭 App 内开启通知/推送引导；不修改通知权限",
+                                            false)
                             )
                     ),
                     featureWithSubs(
@@ -680,6 +686,9 @@ public final class FeatureRegistry {
             return MARKETING_POPUP_APP_PREFIX;
         }
 
+        if (UNIVERSAL_NOTIFICATION_PROMPT.equals(capabilityId)) {
+            return NOTIFICATION_PROMPT_APP_PREFIX;
+        }
         return LOCATION_APP_PREFIX;
     }
 

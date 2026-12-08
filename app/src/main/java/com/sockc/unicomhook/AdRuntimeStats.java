@@ -28,7 +28,8 @@ final class AdRuntimeStats {
         if("yingyongbao".equals(feature)) return "com.tencent.android.qqdownloader".equals(pkg);
         if("tiktok.feed_ads".equals(feature)) return "com.zhiliaoapp.musically".equals(pkg);
         if("hello".equals(feature)) return "com.jingyao.easybike".equals(pkg);
-        return FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(feature)||FeatureRegistry.UNIVERSAL_MARKETING_POPUP.equals(feature);
+        return FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(feature)||FeatureRegistry.UNIVERSAL_MARKETING_POPUP.equals(feature)
+                ||FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT.equals(feature);
     }
     static synchronized void emit(String feature,String event,int count) {
         if(context==null||!allowed(packageName,feature,event)||count<=0) return;
