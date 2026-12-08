@@ -24,11 +24,14 @@
         <package android:name="com.changhong.ssc.cookbook" />
         <package android:name="com.airvoy.airvoy" />
         <package android:name="com.firsty.app" />
+        <package android:name="com.jingyao.easybike" />
     </queries>
 
     <application
         android:allowBackup="true"
         android:label="S Tool"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 

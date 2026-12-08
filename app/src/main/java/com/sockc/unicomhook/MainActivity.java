@@ -259,6 +259,15 @@ public final class MainActivity extends Activity {
         );
 
         root.addView(
+                buildUniversalMenuCard(
+                        FeatureRegistry.UNIVERSAL_MARKETING_POPUP,
+                        "通用营销弹窗关闭",
+                        "按应用选择；仅在明确营销内容与关闭控件同时存在时关闭，不限冷启动"
+                ),
+                topMargin(dp(10))
+        );
+
+        root.addView(
                 sectionTitle("短信增强"),
                 topMargin(dp(24))
         );

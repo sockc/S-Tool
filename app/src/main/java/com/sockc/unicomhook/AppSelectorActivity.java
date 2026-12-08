@@ -1655,6 +1655,12 @@ public final class AppSelectorActivity
                     + "不 Hook 广告 SDK、不修改启动回调或状态机。";
         }
 
+        if (FeatureRegistry.UNIVERSAL_MARKETING_POPUP.equals(capabilityId)) {
+            return "仅针对所选 App 的明确营销弹窗执行原生关闭点击，不会自动领取权益。"
+                    + "不处理支付、权限、验证码及订单确认；图像广告若无可靠控件特征则保留。"
+                    + "修改配置后请彻底结束目标 App 进程再打开。哈啰可在应用增强中单独配置。";
+        }
+
         return FeatureRegistry.universalCapabilitySummary(
                 capabilityId
         );
