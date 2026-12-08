@@ -103,7 +103,10 @@ public final class MainActivity extends Activity {
     private final Map<String,Drawable.ConstantState> appIcons=new HashMap<>();
     private final Map<String,View> featureCards=new LinkedHashMap<>();
     private ScrollView appsScroll;
-    private boolean uiBuilt, rendering;
+    private boolean uiBuilt, rendering, scopeListenerAdded;
+    private final ScopeServiceBridge.ServiceListener homeScopeListener=()->runOnUiThread(()->{
+        if(uiBuilt&&!isDestroyed()&&!isFinishing())refreshSummary();
+    });
 
     @Override
     protected void onCreate(
@@ -144,6 +147,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
 
+        if(!scopeListenerAdded){ScopeServiceBridge.addListener(homeScopeListener);scopeListenerAdded=true;}
         ScopeServiceBridge.refreshScope();
         reloadInstalledApps();
         if (configStatus != null) {
@@ -153,6 +157,10 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override protected void onPause(){
+        if(scopeListenerAdded){ScopeServiceBridge.removeListener(homeScopeListener);scopeListenerAdded=false;}
+        super.onPause();
+    }
     @Override public void onBackPressed(){
         if(currentPage!=0){showPage(0);return;}
         super.onBackPressed();
@@ -180,7 +188,7 @@ public final class MainActivity extends Activity {
         }
         currentPage=index;
         for(int i=0;i<4;i++){boolean on=i==index;pages[i].setVisibility(on?View.VISIBLE:View.GONE);navLabels[i].setTextColor(on?COLOR_ACCENT:COLOR_SUBTEXT);navIcons[i].setImageDrawable(new HomeGlyph(navGlyphs[i],on?COLOR_ACCENT:COLOR_SUBTEXT));navItems[i].setBackground(rounded(on?0xffe5efff:Color.TRANSPARENT,15));navItems[i].setSelected(on);}
-        if(uiBuilt)refreshDashboard();
+        if(uiBuilt)refreshSummary();
     }
     private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private GradientDrawable gradient(int start,int end,int radius){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{start,end});d.setCornerRadius(dp(radius));return d;}
@@ -218,15 +226,15 @@ public final class MainActivity extends Activity {
         appsScroll=pageScroll();LinearLayout body=pageBody(appsScroll);body.setFocusableInTouchMode(true);
         body.addView(text("应用管理",26,COLOR_TEXT,Typeface.BOLD));body.addView(text("已启用应用自动置顶 · 逐 App 管理",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
         appSearch=new EditText(this);appSearch.setSingleLine(true);appSearch.setTextSize(14);appSearch.setHint("搜索应用名称或包名");appSearch.setBackground(rounded(Color.WHITE,14));appSearch.setPadding(dp(15),dp(12),dp(15),dp(12));body.addView(appSearch,topMargin(dp(12)));
-        appSearch.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){renderApps();}public void afterTextChanged(Editable e){}});
-        showSystemApps=new CheckBox(this);showSystemApps.setText("显示未启用的系统应用");showSystemApps.setTextSize(12);showSystemApps.setTextColor(COLOR_SUBTEXT);showSystemApps.setOnCheckedChangeListener((v,c)->renderApps());body.addView(showSystemApps);
+        appSearch.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){appPageLimit=60;renderApps();}public void afterTextChanged(Editable e){}});
+        showSystemApps=new CheckBox(this);showSystemApps.setText("显示未启用的系统应用");showSystemApps.setTextSize(12);showSystemApps.setTextColor(COLOR_SUBTEXT);showSystemApps.setOnCheckedChangeListener((v,c)->{appPageLimit=60;renderApps();});body.addView(showSystemApps);
         appsHeading=text("",13,COLOR_SUBTEXT,Typeface.NORMAL);body.addView(appsHeading);appDirectory=vertical();body.addView(appDirectory,topMargin(dp(6)));
         body.addView(heading("应用专项设置",null,null),topMargin(dp(18)));dedicatedList=vertical();body.addView(dedicatedList,topMargin(dp(8)));
         for(FeatureRegistry.Feature f:FeatureRegistry.all())if(!f.packages.isEmpty())featureCards.put(f.id,buildFeatureCard(f));reorderDedicated();body.requestFocus();return appsScroll;
     }
     private View buildStatsPage(){ScrollView s=pageScroll();LinearLayout b=pageBody(s);b.addView(text("统计与运行状态",26,COLOR_TEXT,Typeface.BOLD));b.addView(text("仅统计已记录的本地事件，不代表全部广告或提示。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));statsDirectory=vertical();b.addView(statsDirectory,topMargin(dp(12)));b.addView(buildStatusCard(),topMargin(dp(13)));return s;}
     private View buildSettingsPage(){
-        ScrollView s=pageScroll();LinearLayout body=pageBody(s);body.addView(text("设置",26,COLOR_TEXT,Typeface.BOLD));body.addView(text("S-Tool "+BuildConfig.VERSION_NAME+" · 保留原有配置",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));body.addView(heading("通用保护与功能",null,null),topMargin(dp(18)));
+        ScrollView s=pageScroll();LinearLayout body=pageBody(s);body.addView(text("设置",26,COLOR_TEXT,Typeface.BOLD));body.addView(text("S-Tool "+getVersion(getPackageName())+" · 保留原有配置",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));body.addView(heading("通用保护与功能",null,null),topMargin(dp(18)));
         for(String cap:FeatureRegistry.universalCapabilities())body.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)),topMargin(dp(8)));
         body.addView(heading("批量配置",null,null),topMargin(dp(18)));body.addView(buildQuickActions(),topMargin(dp(8)));body.addView(text("修改配置后，请彻底结束目标 App 进程再打开；取消配置不会擅自移除 LSPosed 作用域。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(12)));return s;
     }
@@ -243,7 +251,7 @@ public final class MainActivity extends Activity {
             List<HomeAppPolicy.App> all=HomeAppPolicy.sorted(allConfiguredApps(),true,"");int enabled=0,pending=0;
             for(HomeAppPolicy.App a:all)if(a.count>0){enabled++;if(!ScopeServiceBridge.isInScope(a.pkg))pending++;}
             boolean connected=ScopeServiceBridge.isConnected();homeState.setText(!crossProcessAvailable?"配置桥不可用":connected?"LSPosed 已连接":"LSPosed 未连接");homeState.setTextColor(crossProcessAvailable&&connected?COLOR_TEXT:COLOR_WARN);
-            homeScope.setText(!connected?"已配置不等于已注入":pending==0?"当前配置均在 Scope":"配置桥可用 · "+pending+" 个应用待 Scope");homeEnabled.setText(String.valueOf(enabled));
+            homeScope.setText(!crossProcessAvailable?"请检查跨进程配置桥":!connected?"已配置不等于已注入":pending==0?"当前配置均在 Scope":"配置桥可用 · "+pending+" 个应用待 Scope");homeEnabled.setText(String.valueOf(enabled));
             long[] totals=AdRuntimeStats.todayTotals(this);homeBlocked.setText(String.valueOf(totals[1]+totals[2]));homeEnabledHeading.setText(enabled==0?"暂无已启用应用，前往应用管理添加":"共 "+enabled+" 个 · 已启用配置优先展示");
             enabledTiles.removeAllViews();LinearLayout tileRow=null;int shown=0,columns=getResources().getConfiguration().screenWidthDp>=560?5:4;
             for(HomeAppPolicy.App a:all){if(a.count<=0||shown>=columns*2)continue;if(shown%columns==0){tileRow=row();enabledTiles.addView(tileRow,topMargin(dp(6)));}
@@ -278,7 +286,10 @@ public final class MainActivity extends Activity {
     private void openFeature(String id){showPage(1);View v=featureCards.get(id);if(v==null)return;LinearLayout child=subContainers.get(id);if(child!=null){child.setVisibility(View.VISIBLE);updateSubSummary(FeatureRegistry.findFeature(id));}appsScroll.post(()->{android.graphics.Rect rect=new android.graphics.Rect();v.getDrawingRect(rect);appsScroll.offsetDescendantRectToMyCoords(v,rect);appsScroll.smoothScrollTo(0,rect.top);});}
     private void openAppDetail(String pkg){
         List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();Map<String,?> values=preferences.getAll();for(FeatureRegistry.Feature f:FeatureRegistry.all())if(f.packages.contains(pkg)){labels.add(f.title+" · 专项设置");actions.add(()->openFeature(f.id));}for(String cap:FeatureRegistry.universalCapabilities()){labels.add((HomeAppPolicy.universalEnabled(values,cap,pkg)?"✓ ":"")+FeatureRegistry.universalCapabilityTitle(cap));actions.add(()->openAppSelector(cap,pkg));}
-        new AlertDialog.Builder(this).setTitle(appLabels.getOrDefault(pkg,pkg)).setItems(labels.toArray(new String[0]),(dlg,which)->actions.get(which).run()).setNegativeButton("关闭",null).show();
+        new AlertDialog.Builder(this).setTitle(appLabels.getOrDefault(pkg,pkg)).setItems(labels.toArray(new String[0]),(dlg,which)->actions.get(which).run()).setNegativeButton("关闭",null).setNeutralButton("Scope", (dlg,which)->{
+            if(ScopeServiceBridge.isInScope(pkg)){Toast.makeText(this,"已在 LSPosed Scope",Toast.LENGTH_SHORT).show();return;}
+            ScopeServiceBridge.requestScopes(java.util.Collections.singletonList(pkg),(name,state,message)->runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())refreshSummary();}));
+        }).show();
     }
     private void openAppSelector(String cap,String pkg){Intent i=new Intent(this,AppSelectorActivity.class);i.putExtra(AppSelectorActivity.EXTRA_CAPABILITY_ID,cap);i.putExtra("initial_package",pkg);startActivity(i);}
     private void renderStats(long[] totals){

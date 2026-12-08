@@ -94,6 +94,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/ConfigScopePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/SplashDecision.java'),
             file('src/main/java/com/sockc/unicomhook/NotificationPromptPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/HomeAppPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -121,4 +122,13 @@ def notificationVerify = tasks.register('verifyNotificationPromptPolicy', JavaEx
 }
 tasks.matching { it.name == 'preBuild' }.configureEach {
     dependsOn notificationVerify
+}
+
+def homeVerify = tasks.register('verifyHomeAppPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.HomeAppPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn homeVerify
 }
