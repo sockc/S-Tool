@@ -1492,6 +1492,14 @@ public final class MainActivity extends Activity {
                 );
             }
 
+            if ("taobao".equals(feature.id)) {
+                builder.append("\n冷启动：").append(AdRuntimeStats.summary(this,packageName,"taobao.cold_splash"));
+                builder.append("\n热启动：").append(AdRuntimeStats.summary(this,packageName,"taobao.warm_splash"));
+            } else if ("tiktok".equals(feature.id)) {
+                builder.append("\n推荐流：").append(AdRuntimeStats.summary(this,packageName,"tiktok.feed_ads"));
+            } else if ("hello".equals(feature.id) || "yingyongbao".equals(feature.id)) {
+                builder.append("\n").append(AdRuntimeStats.summary(this,packageName,feature.id));
+            }
             long failureAt =
                     HookStatus.getFailureAt(
                             this,

@@ -49,7 +49,8 @@ public final class ConfigProvider extends ContentProvider {
 
     public static final String METHOD_GET_SMS_OVERRIDES = "get_sms_overrides";
 
-    public static final int PROTOCOL_VERSION = 9;
+    public static final int PROTOCOL_VERSION = 10;
+    static final String METHOD_AD_EVENT = "ad_event";
 
     @Override
     public boolean onCreate() {
@@ -86,6 +87,23 @@ public final class ConfigProvider extends ContentProvider {
             SharedPreferences prefs = context.getSharedPreferences(
                     FeaturePrefs.PREF_FILE, Context.MODE_PRIVATE);
             return SmsSenderOverrides.snapshot(prefs);
+        }
+
+        if (METHOD_AD_EVENT.equals(method)) {
+            Bundle result = new Bundle();
+            Context c = getContext();
+            if (c != null && extras != null) {
+                String pkg = extras.getString(KEY_PACKAGE_NAME);
+                String feature = extras.getString(KEY_FEATURE_ID);
+                String event = extras.getString("event");
+                int count = extras.getInt("count", 0);
+                if (callerOwnsPackage(c, pkg) && AdRuntimeStats.allowed(pkg, feature, event)
+                        && count > 0 && count <= 10000) {
+                    AdRuntimeStats.record(c, pkg, feature, event, count);
+                    result.putBoolean(KEY_RECORDED, true);
+                }
+            }
+            return result;
         }
 
         if (METHOD_REPORT_INJECTION.equals(method)) {
@@ -136,6 +154,19 @@ public final class ConfigProvider extends ContentProvider {
                 preferences
         );
 
+        String[] callerPackages = context.getPackageManager().getPackagesForUid(Binder.getCallingUid());
+        boolean own = Binder.getCallingUid() == android.os.Process.myUid();
+        if (!own && (callerPackages == null || callerPackages.length == 0)) return null;
+        java.util.Set<String> allowed = new java.util.HashSet<>();
+        for (FeatureRegistry.Feature f : FeatureRegistry.all()) {
+            boolean applicable = own || f.packages.isEmpty();
+            if (!applicable && callerPackages != null)
+                for (String pkg : callerPackages) if (f.packages.contains(pkg)) { applicable = true; break; }
+            if (applicable) {
+                allowed.add(f.id);
+                for (FeatureRegistry.SubFeature sub : f.subFeatures) allowed.add(sub.id);
+            }
+        }
         Bundle result = new Bundle();
 
         result.putBoolean(
@@ -149,6 +180,7 @@ public final class ConfigProvider extends ContentProvider {
 
         for (String key
                 : FeatureRegistry.allPreferenceKeys()) {
+            if (!allowed.contains(key)) continue;
             boolean defaultValue =
                     FeatureRegistry.defaultEnabled(
                             key
@@ -188,6 +220,15 @@ public final class ConfigProvider extends ContentProvider {
                     key
             )
                     && value instanceof Boolean) {
+                if (!own) {
+                    boolean selectedCaller = false;
+                    for (String cap : FeatureRegistry.universalCapabilities()) {
+                        if (!FeatureRegistry.isUniversalAppKey(cap, key)) continue;
+                        String target = FeatureRegistry.packageFromUniversalAppKey(cap, key);
+                        if (target != null && java.util.Arrays.asList(callerPackages).contains(target)) selectedCaller = true;
+                    }
+                    if (!selectedCaller) continue;
+                }
                 result.putBoolean(
                         key,
                         (Boolean) value
@@ -273,6 +314,7 @@ public final class ConfigProvider extends ContentProvider {
                 );
 
         if (featureId == null
+                || !FeatureRegistry.allPreferenceKeys().contains(featureId)
                 || !callerOwnsPackage(
                 context,
                 packageName

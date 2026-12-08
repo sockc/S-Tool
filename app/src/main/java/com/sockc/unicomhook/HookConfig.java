@@ -27,14 +27,14 @@ final class HookConfig {
         HookConfig existing =
                 cached;
 
-        if (existing != null) {
+        if (existing != null && existing.providerValues != null) {
             return existing;
         }
 
         synchronized (HookConfig.class) {
             existing = cached;
 
-            if (existing != null) {
+            if (existing != null && existing.providerValues != null) {
                 return existing;
             }
 
