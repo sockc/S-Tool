@@ -93,6 +93,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/FeatureRegistry.java'),
             file('src/main/java/com/sockc/unicomhook/ConfigScopePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/SplashDecision.java'),
+            file('src/main/java/com/sockc/unicomhook/NotificationPromptPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -110,4 +111,14 @@ def stabilityVerify = tasks.register('verifyStabilityPolicy', JavaExec) {
 }
 tasks.matching { it.name == 'preBuild' }.configureEach {
     dependsOn dispatchVerify, stabilityVerify
+}
+
+// Notification guide decisions: no Android permissions are touched by this feature.
+def notificationVerify = tasks.register('verifyNotificationPromptPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.NotificationPromptPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn notificationVerify
 }

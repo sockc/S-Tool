@@ -24,6 +24,8 @@ final class NotificationPromptPolicy {
                 "定位权限","相机权限","麦克风权限","通讯录权限","存储权限","照片权限",
                 "通知访问权限","通知使用权","读取通知","无障碍权限","悬浮窗权限","设备管理器",
                 "通知监听","通知渠道设置","通知管理","消息免打扰","免打扰设置",
+                "通知已开启","通知已打开","通知权限已开启","通知权限已打开","关闭消息通知","关闭通知权限",
+                "通知历史","消息设置","推送设置","notificationsenabled","notificationhistory",
                 "notificationaccess","notificationlistener","accessibilitypermission","locationpermission",
                 "camerapermission","microphonepermission","contactspermission","storagepermission",
                 "paymentconfirmation","confirmorder","verificationcode","deleteaccount","privacypolicy");
@@ -33,18 +35,22 @@ final class NotificationPromptPolicy {
         return has(s,"开启通知","打开通知","允许通知","开启消息通知","打开消息通知","开启推送",
                 "打开推送","允许推送","开启消息推送","打开消息推送","开启消息提醒","打开消息提醒",
                 "开启通知权限","打开通知权限","允许发送通知","通知权限未开启","通知权限未打开",
+                "开启系统通知","打开系统通知","开启应用通知","开启消息通知权限","消息推送未开启",
+                "允许应用发送通知","允许接收消息通知","开启消息推送权限","打开消息推送权限",
                 "通知权限已关闭","通知权限被关闭","通知权限尚未开启","通知权限未授权",
                 "消息通知未开启","推送通知未开启","接收推送通知","允许接收通知",
                 "启用通知","啟用通知","開啟通知","開啟推播","開啟訊息通知","允許通知",
                 "enablenotifications","turnonnotifications","allownotifications","allowpushnotifications",
                 "turnonpushnotifications","enablepushnotifications","notificationsareoff",
-                "notificationsdisabled","notificationpermission","allowustosendyou notifications".replace(" ",""));
+                "notificationsdisabled","notificationpermission","allowustosendyounotifications",
+                "allowappnotifications","getpushnotifications","enablealerts");
     }
     static boolean positive(String label) {
         String s=normalize(label);
         return exact(s,"立即开启","去开启","现在开启","开启","打开","去打开","立即打开",
                 "开启通知","开启消息通知","开启推送","打开通知","允许通知","允许","去设置","前往设置",
-                "立即设置","开启通知权限","允许发送通知","開啟","立即開啟","前往設定","允許",
+                "立即设置","开启通知权限","允许发送通知","开启消息提醒","开启消息推送","打开消息通知",
+                "开启系统通知","允许接收通知","去授权","开启消息通知权限","開啟","立即開啟","前往設定","允許",
                 "enable","enablenow","turnon","turnonnotifications","enablenotifications","allow",
                 "allownotifications","opensettings","gotosettings","yesplease","allowpushnotifications");
     }
@@ -55,8 +61,8 @@ final class NotificationPromptPolicy {
                 "永久关闭提醒","不再顯示","不再提醒我","dontaskagain","dontshowagain","neveraskagain","dontremindmeagain")) return 3;
         if(exact(s,"暂不开启","暂不打开","暂不","暂时不开启","暂不允许","不开启","不用了","不需要",
                 "以后再说","稍后再说","下次再说","下次开启","稍后开启","暂时不要","暂不设置",
-                "暂不授权","拒绝","不允许","暫不開啟","稍後再說","不用了",
-                "notnow","maybelater","later","nothanks","no thanks".replace(" ",""),"dontallow","den y".replace(" ",""))) return 2;
+                "暂不授权","拒绝","不允许","暫不開啟","稍後再說","暂不需要","先不了","残忍拒绝","狠心拒绝",
+                "暂不接受","暂不接收","notnow","maybelater","later","nothanks","dontallow","deny")) return 2;
         if(exact(s,"关闭","取消","跳过","×","✕","✖","close","cancel","skip","dismiss")) return 1;
         if(s.isEmpty() && exact(r,"notificationpromptclose","notificationguideclose","pushguideclose",
                 "pushpromptclose","notificationpermissionclose","notificationbannerclose","btnnotificationclose",

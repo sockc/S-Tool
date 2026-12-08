@@ -12,6 +12,7 @@ import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.widget.PopupWindow;
+import android.widget.CompoundButton;
 import android.widget.TextView;
 
 import com.sockc.unicomhook.compat.XC_MethodHook;
@@ -219,7 +220,7 @@ public final class MarketingPopupHook implements HookModule {
         collect(root, s, 0);
         if (s.truncated) return;
         if (tryNotification(root,s,source)) return;
-        if (NotificationPromptPolicy.eligible(s.content.toString(),s.notificationPositive)) return;
+        if ((!specific && !universal) || NotificationPromptPolicy.topic(s.content.toString())) return;
         for (View close : s.closes) {
             View click = clickTarget(close);
             if (click == null || !descendantOf(click, root) || Boolean.TRUE.equals(clicked.get(click))) continue;
@@ -237,8 +238,8 @@ public final class MarketingPopupHook implements HookModule {
             collect(v, local, 0);
             if (!local.truncated) {
                 if (tryNotification(v,local,source)) return true;
-                if (!modal || NotificationPromptPolicy.eligible(local.content.toString(),local.notificationPositive)) return false;
-                for (View close : local.closes) {
+                if (NotificationPromptPolicy.topic(local.content.toString())) return false;
+                if (modal && (specific || universal)) for (View close : local.closes) {
                     View click = clickTarget(close);
                     if (click != null && descendantOf(click, v)
                             && !Boolean.TRUE.equals(clicked.get(click))
@@ -270,6 +271,7 @@ public final class MarketingPopupHook implements HookModule {
         View best=null;
         int bestRank=0;
         for (View close:s.notificationCloses) {
+            if (close instanceof CompoundButton) continue;
             int rank=NotificationPromptPolicy.declineRank(id(close),label(close));
             if (rank<=bestRank) continue;
             View click=notificationClickTarget(close,panel,rank);
@@ -291,7 +293,8 @@ public final class MarketingPopupHook implements HookModule {
         for(int i=0;i<3&&v!=null&&v!=panel;i++) {
             float density=v.getResources().getDisplayMetrics().density;
             // Explicit decline buttons can be full width; icon-only closes stay small.
-            if(v.isClickable()&&v.isEnabled()&&visible(v)&&v.getWidth()<=(rank>=2?420:120)*density
+            if(v instanceof CompoundButton) return null;
+            if(v.isClickable()&&v.isEnabled()&&visible(v)&&v.getWidth()<=(rank>=2?460:120)*density
                     &&v.getHeight()<=96*density && descendantOf(v,panel)) {
                 if (v!=source && v instanceof ViewGroup && ((ViewGroup)v).getChildCount()>1) return null;
                 if (NotificationPromptPolicy.positive(label(v))) return null;
@@ -361,7 +364,7 @@ public final class MarketingPopupHook implements HookModule {
         CharSequence value = v instanceof TextView ? ((TextView)v).getText() : desc;
         String label = value == null ? "" : value.toString();
         if (MarketingPopupPolicy.knownHelloLayout(rid)) s.knownLayout = true;
-        if (NotificationPromptPolicy.positive(label)) s.notificationPositive=true;
+        if (NotificationPromptPolicy.positive(label) && hasActionTarget(v)) s.notificationPositive=true;
         int decline=NotificationPromptPolicy.declineRank(rid,label);
         if(decline>0 && s.notificationCloses.size()<16) s.notificationCloses.add(v);
         boolean close = MarketingPopupPolicy.closeControl(rid, label);
@@ -378,6 +381,20 @@ public final class MarketingPopupHook implements HookModule {
             for (int i = 0; i < group.getChildCount() && !s.truncated; i++)
                 collect(group.getChildAt(i), s, depth + 1);
         }
+    }
+
+    private boolean hasActionTarget(View source) {
+        View v=source;
+        for(int i=0;i<3&&v!=null;i++) {
+            if(v instanceof CompoundButton) return false;
+            float density=v.getResources().getDisplayMetrics().density;
+            if(v.isClickable()&&v.isEnabled()&&visible(v)&&v.getWidth()<=460*density&&v.getHeight()<=96*density) {
+                if(v!=source && v instanceof ViewGroup && ((ViewGroup)v).getChildCount()>1) return false;
+                return true;
+            }
+            ViewParent parent=v.getParent(); v=parent instanceof View?(View)parent:null;
+        }
+        return false;
     }
 
     private void append(Snapshot s, String value) {
