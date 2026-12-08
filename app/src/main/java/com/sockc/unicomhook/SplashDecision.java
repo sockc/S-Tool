@@ -32,6 +32,10 @@ final class SplashDecision {
         String n = normalize(text);
         if (n.contains("跳转") || n.contains("领取") || n.contains("支付")
                 || n.contains("购买") || n.contains("查看") || n.contains("同意")) return false;
-        return context && (label(text) || resource(id)) && topCorner;
+        String r=normalize(id).replace("_","");
+        boolean explicit=r.equals("splashskip")||r.equals("splashskipbutton")
+                ||r.equals("bootimageskip")||r.equals("adskip")||r.equals("skipad")
+                ||r.equals("adclose")||r.equals("closead");
+        return (context || explicit) && (label(text) || resource(id)) && topCorner;
     }
 }

@@ -157,16 +157,7 @@ public final class ConfigProvider extends ContentProvider {
         String[] callerPackages = context.getPackageManager().getPackagesForUid(Binder.getCallingUid());
         boolean own = Binder.getCallingUid() == android.os.Process.myUid();
         if (!own && (callerPackages == null || callerPackages.length == 0)) return null;
-        java.util.Set<String> allowed = new java.util.HashSet<>();
-        for (FeatureRegistry.Feature f : FeatureRegistry.all()) {
-            boolean applicable = own || f.packages.isEmpty();
-            if (!applicable && callerPackages != null)
-                for (String pkg : callerPackages) if (f.packages.contains(pkg)) { applicable = true; break; }
-            if (applicable) {
-                allowed.add(f.id);
-                for (FeatureRegistry.SubFeature sub : f.subFeatures) allowed.add(sub.id);
-            }
-        }
+        java.util.Set<String> allowed = ConfigScopePolicy.allowedKeys(callerPackages,own);
         Bundle result = new Bundle();
 
         result.putBoolean(
@@ -220,15 +211,7 @@ public final class ConfigProvider extends ContentProvider {
                     key
             )
                     && value instanceof Boolean) {
-                if (!own) {
-                    boolean selectedCaller = false;
-                    for (String cap : FeatureRegistry.universalCapabilities()) {
-                        if (!FeatureRegistry.isUniversalAppKey(cap, key)) continue;
-                        String target = FeatureRegistry.packageFromUniversalAppKey(cap, key);
-                        if (target != null && java.util.Arrays.asList(callerPackages).contains(target)) selectedCaller = true;
-                    }
-                    if (!selectedCaller) continue;
-                }
+                if (!ConfigScopePolicy.appKeyAllowed(key,callerPackages,own)) continue;
                 result.putBoolean(
                         key,
                         (Boolean) value

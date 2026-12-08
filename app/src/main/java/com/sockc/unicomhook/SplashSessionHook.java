@@ -46,8 +46,9 @@ final class SplashSessionHook {
                     resumed++;
                     boolean coldPage=SplashDecision.context(a.getClass().getName())
                             && SystemClock.elapsedRealtime()-processStart < 12000;
-                    if (cold && (initial || coldPage)) start(a,true);
-                    else if (warm) start(a,false);
+                    if (initial || coldPage) {
+                        if(cold) start(a,true);
+                    } else if (warm) start(a,false);
                 });
             }
         });
@@ -128,11 +129,13 @@ final class SplashSessionHook {
                     if(NativeCloseGuard.click(candidate)) {
                         AdRuntimeStats.emit(feature(isCold),"requested",1);
                         target=candidate;
-                        XposedBridge.log(TAG+"native skip requested package="+pkg+" cold="+isCold);
+                        XposedBridge.log(TAG+"native skip requested package="+pkg+" cold="+isCold
+                                +" control="+id(candidate));
                     }
                 }
             }
-            queued=true; handler.postDelayed(tick,200);
+            // Back off after the first second; layout events still wake the scanner.
+            queued=true; handler.postDelayed(tick,now-began<1000?100:250);
         }
         void confirm() {
             if(confirmed) return;

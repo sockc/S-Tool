@@ -85,3 +85,29 @@ def tiktokPolicyVerify = tasks.register('verifyTiktokFeedPolicy', JavaExec) {
 tasks.matching { it.name == 'preBuild' }.configureEach {
     dependsOn tiktokPolicyVerify
 }
+
+// Isolated JVM regression harness: Android/libxposed bridge stub is test-only.
+def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile) {
+    source file('src/main/java/com/sockc/unicomhook/compat/XC_MethodHook.java'),
+            file('src/main/java/com/sockc/unicomhook/compat/HookDispatch.java'),
+            file('src/main/java/com/sockc/unicomhook/FeatureRegistry.java'),
+            file('src/main/java/com/sockc/unicomhook/ConfigScopePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/SplashDecision.java'),
+            rootProject.fileTree('tools/regression') { include '**/*.java' }
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
+    options.encoding = 'UTF-8'
+}
+def dispatchVerify = tasks.register('verifyHookDispatch', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.compat.HookDispatchTest')
+}
+def stabilityVerify = tasks.register('verifyStabilityPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.StabilityPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn dispatchVerify, stabilityVerify
+}
