@@ -141,11 +141,11 @@ public final class MainActivity extends Activity {
         uiBuilt=true;
         if(savedInstanceState!=null){
             appFilter=Math.max(0,Math.min(3,savedInstanceState.getInt("app_filter",0)));
-            appPageLimit=Math.max(60,savedInstanceState.getInt("app_limit",60));
             showSystemApps.setChecked(savedInstanceState.getBoolean("app_system",false));
             appSearch.setText(savedInstanceState.getString("app_query",""));updateAppFilters();
+            appPageLimit=Math.max(60,savedInstanceState.getInt("app_limit",60));
+            pendingAppScroll=savedInstanceState.getInt("app_scroll",0);
             showPage(Math.max(0,Math.min(3,savedInstanceState.getInt("page",0))));
-            int y=savedInstanceState.getInt("app_scroll",0);appsScroll.post(()->appsScroll.scrollTo(0,y));
         }else showPage(0);
         refreshSummary();
     }
@@ -243,7 +243,9 @@ public final class MainActivity extends Activity {
         showSystemApps=new CheckBox(this);showSystemApps.setText("显示未启用的系统应用");showSystemApps.setTextSize(12);showSystemApps.setTextColor(COLOR_SUBTEXT);showSystemApps.setOnCheckedChangeListener((v,c)->{appPageLimit=60;renderApps();});body.addView(showSystemApps);
         LinearLayout filters=row();String[] filterNames={"全部","已启用","未启用","已断网"};
         for(int i=0;i<filterNames.length;i++){final int which=i;TextView chip=smallAction(filterNames[i],()->{appFilter=which;appPageLimit=60;updateAppFilters();renderApps();});appFilters[i]=chip;weight(filters,chip);}
-        body.addView(filters,topMargin(dp(6)));updateAppFilters();
+        body.addView(filters,topMargin(dp(6)));
+        firewallListAction=smallAction("核对断网规则",()->checkFirewallList());
+        body.addView(firewallListAction,topMargin(dp(5)));updateAppFilters();
         appsHeading=text("",13,COLOR_SUBTEXT,Typeface.NORMAL);body.addView(appsHeading);appDirectory=vertical();body.addView(appDirectory,topMargin(dp(6)));
         body.requestFocus();return appsScroll;
     }
@@ -268,7 +270,7 @@ public final class MainActivity extends Activity {
             for(HomeAppPolicy.App a:all)if(a.active()){enabled++;if(a.count>0&&!ScopeServiceBridge.isInScope(a.pkg))pending++;}
             boolean connected=ScopeServiceBridge.isConnected();homeState.setText(!crossProcessAvailable?"配置桥不可用":connected?"LSPosed 已连接":"LSPosed 未连接");homeState.setTextColor(crossProcessAvailable&&connected?COLOR_TEXT:COLOR_WARN);
             homeScope.setText(!crossProcessAvailable?"请检查跨进程配置桥":!connected?"已配置不等于已注入":pending==0?"当前配置均在 Scope":"配置桥可用 · "+pending+" 个应用待 Scope");homeEnabled.setText(String.valueOf(enabled));
-            long[] totals=AdRuntimeStats.todayTotals(this);homeBlocked.setText(String.valueOf(totals[1]+totals[2]));homeEnabledHeading.setText(enabled==0?"暂无已启用应用，前往应用管理添加":"共 "+enabled+" 个 · 已启用配置优先展示");
+            long[] totals=AdRuntimeStats.todayTotals(this);homeBlocked.setText(String.valueOf(totals[1]+totals[2]));homeEnabledHeading.setText(enabled==0?"暂无已启用应用，前往应用管理添加":"共 "+enabled+" 个 · 已配置或已核对断网优先展示");
             enabledTiles.removeAllViews();LinearLayout tileRow=null;int shown=0,columns=getResources().getConfiguration().screenWidthDp>=560?5:4;
             for(HomeAppPolicy.App a:all){if(!a.active()||shown>=columns*2)continue;if(shown%columns==0){tileRow=row();enabledTiles.addView(tileRow,topMargin(dp(6)));}
                 LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(2),dp(8),dp(2),dp(8));tile.setBackground(rounded(0xfff2f7ff,13));tile.addView(appIcon(a.pkg,42));TextView name=text(a.label,12,COLOR_TEXT,Typeface.BOLD);name.setSingleLine();name.setEllipsize(TextUtils.TruncateAt.END);name.setGravity(Gravity.CENTER);tile.addView(name,topMargin(dp(6)));
@@ -286,16 +288,35 @@ public final class MainActivity extends Activity {
             else{on=AppConfigPolicy.globalEnabled(prefs,cap);for(ApplicationInfo a:installedApps)if(HomeAppPolicy.universalEnabled(prefs,cap,a.packageName))selected++;}
             c.addView(text(on?("tiktok".equals(cap)?"已配置":"已配置 "+selected+" 个"):"未开启或未安装",12,on?COLOR_OK:COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));c.setOnClickListener(v->{if("tiktok".equals(cap))openFeature("tiktok");else openAppSelector(cap);});c.setFocusable(true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);if(j%2==1)lp.leftMargin=dp(9);r.addView(c,lp);}dashboardShortcuts.addView(r,topMargin(dp(i==0?0:9)));}
     }
-    private int appPageLimit=60,appFilter;
+    private int appPageLimit=60,appFilter,pendingAppScroll=-1;
+    private boolean firewallChecking;
+    private TextView firewallListAction;
+    private static final java.util.concurrent.ExecutorService FIREWALL_LIST_WORK=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final TextView[] appFilters=new TextView[4];
-    private void updateAppFilters(){for(int i=0;i<4;i++)if(appFilters[i]!=null){appFilters[i].setBackground(rounded(i==appFilter?COLOR_ACCENT:0xffe7f0ff,12));appFilters[i].setTextColor(i==appFilter?Color.WHITE:COLOR_ACCENT);}}
+    private void updateAppFilters(){
+        for(int i=0;i<4;i++)if(appFilters[i]!=null){appFilters[i].setBackground(rounded(i==appFilter?COLOR_ACCENT:0xffe7f0ff,12));appFilters[i].setTextColor(i==appFilter?Color.WHITE:COLOR_ACCENT);}
+        if(firewallListAction!=null){firewallListAction.setVisibility(appFilter==3?View.VISIBLE:View.GONE);firewallListAction.setEnabled(!firewallChecking);firewallListAction.setText(firewallChecking?"正在核对规则…":"核对断网规则");}
+    }
+    private void checkFirewallList(){
+        if(firewallChecking)return;firewallChecking=true;updateAppFilters();
+        FIREWALL_LIST_WORK.execute(()->{
+            String error=null;
+            try{RootNetworkFirewall.inspect();}catch(Exception e){error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
+            final String failure=error;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                firewallChecking=false;updateAppFilters();refreshSummary();
+                if(failure!=null)Toast.makeText(this,"核对失败："+failure,Toast.LENGTH_LONG).show();
+            });
+        });
+    }
     private void renderApps(){
         if(appDirectory==null||appSearch==null)return;
-        int oldY=appsScroll.getScrollY();
+        int oldY=pendingAppScroll>=0?pendingAppScroll:appsScroll.getScrollY();
         List<HomeAppPolicy.App> apps=HomeAppPolicy.sorted(allConfiguredApps(),showSystemApps!=null&&showSystemApps.isChecked(),appSearch.getText().toString());
         apps.removeIf(a->appFilter==1&&!a.active()||appFilter==2&&a.active()||appFilter==3&&!a.blocked);
         appDirectory.removeAllViews();int enabled=0;for(HomeAppPolicy.App a:apps)if(a.active())enabled++;
-        appsHeading.setText("已启用 "+enabled+" · 当前符合 "+apps.size()+" 个应用"+(appFilter==3?"（上次核对）":""));
+        appsHeading.setText("已启用 "+enabled+" · 当前符合 "+apps.size()+" 个应用"+(appFilter==3?(RootNetworkFirewall.cached()==null?"（尚未核对）":"（上次核对）"):""));
         Map<String,?> values=preferences.getAll();int n=0;boolean otherHeading=false;
         for(HomeAppPolicy.App a:apps){
             if(n>=Math.max(appPageLimit,enabled))break;
@@ -308,9 +329,9 @@ public final class MainActivity extends Activity {
             if(!tags.isEmpty()){TextView tag=text(String.join("  ·  ",tags),11,a.blocked?COLOR_WARN:COLOR_OK,Typeface.NORMAL);tag.setMaxLines(2);tag.setEllipsize(TextUtils.TruncateAt.END);copy.addView(tag,topMargin(dp(4)));}
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.leftMargin=dp(11);r.addView(copy,lp);r.addView(text("›",22,COLOR_ACCENT,Typeface.BOLD));r.setOnClickListener(v->openAppDetail(a.pkg));r.setFocusable(true);appDirectory.addView(r,topMargin(dp(5)));n++;
         }
-        if(n==0)appDirectory.addView(text(appFilter==3?"暂无已核对的断网应用，可在应用断网或详情页核对规则":"没有符合条件的应用",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(8)));
+        if(n==0)appDirectory.addView(text(appFilter==3?"暂无已核对的断网应用，可点上方核对规则":"没有符合条件的应用",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(8)));
         if(n<apps.size()){final int count=enabled;appDirectory.addView(smallAction("显示更多应用（剩余 "+(apps.size()-n)+"）",()->{appPageLimit=Math.max(appPageLimit,count)+60;renderApps();}),topMargin(dp(10)));}
-        appsScroll.post(()->{if(currentPage==1)appsScroll.scrollTo(0,oldY);});
+        appsScroll.post(()->{if(currentPage==1){appsScroll.scrollTo(0,oldY);if(pendingAppScroll==oldY)pendingAppScroll=-1;}});
     }
     private void openFeature(String id){
         FeatureRegistry.Feature f=FeatureRegistry.findFeature(id);

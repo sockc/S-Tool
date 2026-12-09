@@ -143,3 +143,12 @@ def firewallVerify = tasks.register('verifyFirewallPolicy', JavaExec) {
 tasks.matching { it.name == 'preBuild' }.configureEach {
     dependsOn firewallVerify
 }
+
+def appConfigVerify = tasks.register('verifyAppConfigPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.AppConfigPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn appConfigVerify
+}

@@ -44,13 +44,15 @@ public final class AppConfigActivity extends Activity {
         getWindow().setStatusBarColor(Color.WHITE);getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         scroll=new ScrollView(this);scroll.setFillViewport(true);body=column();body.setBackgroundColor(BG);body.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(body);setContentView(scroll);
         ScopeServiceBridge.initialize();render();
-        if(RootNetworkFirewall.owned(this,app.uid,pkg)||RootNetworkFirewall.cached()!=null)checkNetwork();
     }
     @Override protected void onResume(){
         super.onResume();if(prefs==null)return;
         prefs.registerOnSharedPreferenceChangeListener(prefListener);
         if(!scopeListening){ScopeServiceBridge.addListener(scopeListener);scopeListening=true;}
         ScopeServiceBridge.refreshScope();render();
+        // Read rules on return only when this app already has known ownership,
+        // or the user has previously requested a network inspection.
+        if(!busy&&(network!=null||RootNetworkFirewall.owned(this,app.uid,pkg)))checkNetwork();
     }
     @Override protected void onPause(){
         if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(prefListener);
@@ -140,7 +142,9 @@ public final class AppConfigActivity extends Activity {
         counts.setText(n+" 项功能已配置 · 今日记录 "+events+" 次");
         boolean connected=ScopeServiceBridge.isConnected(),authorized=ScopeServiceBridge.isInScope(pkg);
         long last=InjectionStatus.getLastInjectedAt(this,pkg);
-        scope.setText((!connected?"LSPosed 未连接":authorized?"Scope 已授权":"待 Scope · "+ScopeServiceBridge.getRequestState(pkg))+" · "+(last>0?"最近注入 "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(last)):"暂无注入记录"));
+        ScopeServiceBridge.RequestState request=ScopeServiceBridge.getRequestState(pkg);
+        String waiting=request==ScopeServiceBridge.RequestState.REQUESTING?"正在申请":request==ScopeServiceBridge.RequestState.DENIED?"申请被拒绝":request==ScopeServiceBridge.RequestState.TIMEOUT?"申请超时":request==ScopeServiceBridge.RequestState.FAILED?"申请失败":"待授权";
+        scope.setText((!connected?"LSPosed 未连接":authorized?"Scope 已授权":"Scope "+waiting)+" · "+(last>0?"最近注入 "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(last)):"暂无注入记录"));
         scope.setTextColor(authorized?GREEN:WARN);scopeAction.setEnabled(!authorized&&ScopeServiceBridge.getRequestState(pkg)!=ScopeServiceBridge.RequestState.REQUESTING);
         restart.setEnabled(!busy&&RootNetworkFirewall.eligible(this,app)&&getPackageManager().getLaunchIntentForPackage(pkg)!=null);
     }
@@ -166,7 +170,7 @@ public final class AppConfigActivity extends Activity {
         if(networkStatus==null)return;boolean eligible=RootNetworkFirewall.eligible(this,app),any=network!=null&&network.any(app.uid),own=RootNetworkFirewall.owned(this,app.uid,pkg);
         String label=busy?"正在执行 Root 操作…":!eligible?"受保护应用：不允许修改网络规则":networkError!=null?"核对失败："+networkError:network==null?"规则尚未核对（点核对规则）":any&&!own?"规则归属不明，请使用防火墙总恢复":network.blocked(app.uid)?"IPv4 / IPv6 规则已确认":any?"部分规则或优先级异常":"未设置 S-Tool 断网规则";
         networkStatus.setText(label);networkStatus.setTextColor(any||networkError!=null?WARN:GRAY);
-        networkCheck.setEnabled(!busy);networkAction.setText(any?"恢复联网":"断网");networkAction.setEnabled(!busy&&eligible&&network!=null&&(!any||own));
+        networkCheck.setEnabled(!busy&&eligible);networkAction.setText(any?"恢复联网":"断网");networkAction.setEnabled(!busy&&eligible&&network!=null&&(!any||own));
     }
     private void restartApp(){
         new AlertDialog.Builder(this).setTitle("重启目标 APP？").setMessage("使用 Root 强制停止当前 APP 并重新启动。未保存内容可能丢失。").setNegativeButton("取消",null).setPositiveButton("重启",(d,w)->runNetwork(()->{RootNetworkFirewall.restart(getApplicationContext(),pkg,app.uid);return null;},true)).show();
