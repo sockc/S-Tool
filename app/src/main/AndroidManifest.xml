@@ -39,6 +39,14 @@
             android:name=".AppSelectorActivity"
             android:exported="false" />
 
+        <activity android:name=".NetworkFirewallActivity" android:exported="false" />
+        <receiver android:name=".FirewallPackageReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".MainActivity"
             android:exported="true">

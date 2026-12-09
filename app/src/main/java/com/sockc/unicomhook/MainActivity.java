@@ -217,6 +217,7 @@ public final class MainActivity extends Activity {
         more.addView(linkRow("shield","隐私增强","六类独立保护，按应用设置",()->showPage(3)));
         more.addView(linkRow("location","定位保护","阻断原生定位入口",()->openAppSelector(FeatureRegistry.UNIVERSAL_LOCATION)));
         more.addView(linkRow("chart","广告与通知统计","查看实际记录",()->showPage(2)));
+        more.addView(linkRow("apps","应用断网","Root 防火墙 · 按应用控制联网",()->openNetworkFirewall()));
         more.addView(linkRow("apps","应用管理","管理所有应用及专项功能",()->showPage(1)));
         body.addView(more,topMargin(dp(10)));return s;
     }
@@ -236,6 +237,7 @@ public final class MainActivity extends Activity {
     private View buildSettingsPage(){
         ScrollView s=pageScroll();LinearLayout body=pageBody(s);body.addView(text("设置",26,COLOR_TEXT,Typeface.BOLD));body.addView(text("S-Tool "+getVersion(getPackageName())+" · 保留原有配置",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));body.addView(heading("通用保护与功能",null,null),topMargin(dp(18)));
         for(String cap:FeatureRegistry.universalCapabilities())body.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)),topMargin(dp(8)));
+        body.addView(linkRow("shield","应用断网","独立 Root 防火墙",()->openNetworkFirewall()),topMargin(dp(10)));
         body.addView(heading("批量配置",null,null),topMargin(dp(18)));body.addView(buildQuickActions(),topMargin(dp(8)));body.addView(text("修改配置后，请彻底结束目标 App 进程再打开；取消配置不会擅自移除 LSPosed 作用域。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(12)));return s;
     }
     private void reloadInstalledApps(){
@@ -284,8 +286,10 @@ public final class MainActivity extends Activity {
     }
     private int featureRank(FeatureRegistry.Feature f,Map<String,?> values){boolean installed=false;for(String p:f.packages)if(appLabels.containsKey(p)){installed=true;break;}boolean enabled=HomeAppPolicy.enabled(values,f.id);if(!f.subFeatures.isEmpty()){boolean sub=false;for(FeatureRegistry.SubFeature s:f.subFeatures)if(HomeAppPolicy.enabled(values,s.id)){sub=true;break;}enabled&=sub;}return(installed?2:0)+(enabled?1:0);}
     private void openFeature(String id){showPage(1);View v=featureCards.get(id);if(v==null)return;LinearLayout child=subContainers.get(id);if(child!=null){child.setVisibility(View.VISIBLE);updateSubSummary(FeatureRegistry.findFeature(id));}appsScroll.post(()->{android.graphics.Rect rect=new android.graphics.Rect();v.getDrawingRect(rect);appsScroll.offsetDescendantRectToMyCoords(v,rect);appsScroll.smoothScrollTo(0,rect.top);});}
+    private void openNetworkFirewall(){startActivity(new Intent(this,NetworkFirewallActivity.class));}
     private void openAppDetail(String pkg){
         List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();Map<String,?> values=preferences.getAll();for(FeatureRegistry.Feature f:FeatureRegistry.all())if(f.packages.contains(pkg)){labels.add(f.title+" · 专项设置");actions.add(()->openFeature(f.id));}for(String cap:FeatureRegistry.universalCapabilities()){labels.add((HomeAppPolicy.universalEnabled(values,cap,pkg)?"✓ ":"")+FeatureRegistry.universalCapabilityTitle(cap));actions.add(()->openAppSelector(cap,pkg));}
+        labels.add("应用断网 · Root");actions.add(()->{Intent i=new Intent(this,NetworkFirewallActivity.class);i.putExtra("initial_package",pkg);startActivity(i);});
         new AlertDialog.Builder(this).setTitle(appLabels.getOrDefault(pkg,pkg)).setItems(labels.toArray(new String[0]),(dlg,which)->actions.get(which).run()).setNegativeButton("关闭",null).setNeutralButton("Scope", (dlg,which)->{
             if(ScopeServiceBridge.isInScope(pkg)){Toast.makeText(this,"已在 LSPosed Scope",Toast.LENGTH_SHORT).show();return;}
             ScopeServiceBridge.requestScopes(java.util.Collections.singletonList(pkg),(name,state,message)->runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())refreshSummary();}));

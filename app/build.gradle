@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1500
-        versionName "1.5.0"
+        versionCode 1510
+        versionName "1.5.1"
     }
 
     buildTypes {
@@ -95,6 +95,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/SplashDecision.java'),
             file('src/main/java/com/sockc/unicomhook/NotificationPromptPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/HomeAppPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -131,4 +132,13 @@ def homeVerify = tasks.register('verifyHomeAppPolicy', JavaExec) {
 }
 tasks.matching { it.name == 'preBuild' }.configureEach {
     dependsOn homeVerify
+}
+
+def firewallVerify = tasks.register('verifyFirewallPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.FirewallPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn firewallVerify
 }
