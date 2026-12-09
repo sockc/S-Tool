@@ -364,21 +364,26 @@ public final class RewardedAdEngine implements HookModule {
     private void trackBanner(View v){trackBanner(v,()->true);}
     private void trackBanner(View v,java.util.function.BooleanSupplier valid){
         WeakReference<View> ref=new WeakReference<>(v);
-        main.post(()->{
+        Runnable update=()->{
             try{
                 View target=ref.get();if(target==null)return;
                 BannerState s=bannerStates.get(target);
+                if(!valid.getAsBoolean()){
+                    if(s!=null){s.valid=()->false;cancelBanner(s);AdViewVisibility.restore(target);}
+                    return;
+                }
                 if(s==null){
                     s=new BannerState(target);if(!bannerStates.add(target,s))return;
                     BannerState state=s;
                     target.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
                         @Override public void onViewAttachedToWindow(View view){startBanner(state);}
-                        @Override public void onViewDetachedFromWindow(View view){cancelBanner(state);}
+                        @Override public void onViewDetachedFromWindow(View view){cancelBanner(state);AdViewVisibility.restore(view);}
                     });
                 }
                 s.valid=valid;startBanner(s);
             }catch(Throwable ignored){AdRuntimeStats.emit(BANNER,"fallback",1);}
-        });
+        };
+        if(Looper.myLooper()==Looper.getMainLooper())update.run();else main.post(update);
     }
     private void cancelBanner(BannerState s){if(s.retry!=null){main.removeCallbacks(s.retry);s.retry=null;}}
     private void startBanner(BannerState s){
@@ -395,16 +400,17 @@ public final class RewardedAdEngine implements HookModule {
     }
     private boolean hideBanner(BannerState s){
         try{
-            View v=s.view.get();if(v==null||s.valid==null||!s.valid.getAsBoolean())return true;
+            View v=s.view.get();if(v==null)return true;
+            if(s.valid==null||!s.valid.getAsBoolean()||lateSdkPresent){AdViewVisibility.restore(v);return true;}
             if(v.getVisibility()==View.GONE)return true;
             if(ordinaryProtected()||OrdinaryAdEngine.active()||!v.isAttachedToWindow()||!v.isShown()||v.getVisibility()!=View.VISIBLE)return false;
-            v.setVisibility(View.GONE);
+            if(!AdViewVisibility.hide(v)){AdRuntimeStats.emit(BANNER,"fallback",1);return true;}
             if(!s.reported){
                 s.reported=true;AdRuntimeStats.emit(BANNER,"requested",1);
                 WeakReference<View> ref=new WeakReference<>(v);
                 main.postDelayed(()->{
                     View current=ref.get();
-                    if(current!=null&&current.getVisibility()==View.GONE)AdRuntimeStats.emit(BANNER,"confirmed",1);
+                    if(current!=null&&s.valid!=null&&s.valid.getAsBoolean()&&AdViewVisibility.owns(current))AdRuntimeStats.emit(BANNER,"confirmed",1);
                     else AdRuntimeStats.emit(BANNER,"fallback",1);
                 },400);
             }
