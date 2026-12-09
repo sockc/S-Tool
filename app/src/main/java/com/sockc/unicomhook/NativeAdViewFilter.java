@@ -83,6 +83,7 @@ final class NativeAdViewFilter {
     private boolean hide(State s){
         try{
             View v=s.view.get();if(v==null||s.valid==null||!s.valid.getAsBoolean()||RewardedAdEngine.lateSdkPresent())return true;
+            if(v.getVisibility()==View.GONE)return true;
             Activity a=activity(v.getContext());
             if(a==null||a.isFinishing()||a.isDestroyed())return true;
             boolean full=RewardedClosePolicy.googleAdWindow(a.getClass().getName())||OrdinaryAdEngine.active();

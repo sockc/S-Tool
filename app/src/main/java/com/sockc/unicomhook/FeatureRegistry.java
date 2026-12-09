@@ -296,7 +296,7 @@ public final class FeatureRegistry {
                                     sub(UNIVERSAL_AD_NAV_GUARD,"广告自动跳转保护（实验）",
                                             "仅已识别 AdMob 普通广告中无手势的商店/直接 APK 重定向；不影响激励广告及普通页面",false),
                                     sub(UNIVERSAL_NATIVE_AD,"原生信息流广告隐藏（实验）",
-                                            "仅 AdMob NativeAdView / 穿山甲模板信息流已绑定广告控件，不删除列表或业务父容器",false)
+                                            "仅 AdMob NativeAdView / 穿山甲及快手模板信息流已绑定广告控件，不删除列表或业务父容器",false)
                             )
                     ),
                     featureWithSubs(

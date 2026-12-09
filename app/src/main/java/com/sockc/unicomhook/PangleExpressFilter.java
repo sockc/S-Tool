@@ -14,6 +14,7 @@ final class PangleExpressFilter {
     private final boolean banner,feed;
     private final Sink banners,feeds;
     private final ExpressAdIdentity identities=new ExpressAdIdentity();
+    private final RewardListenerBinding viewOwners=new RewardListenerBinding(256);
     private final Set<Method> hooks=new HashSet<>();
     private Class<?> ad,listener,nativeType,slot;
     PangleExpressFilter(ClassLoader loader,boolean banner,boolean feed,Sink banners,Sink feeds){this.loader=loader;this.banner=banner;this.feed=feed;this.banners=banners;this.feeds=feeds;}
@@ -86,10 +87,13 @@ final class PangleExpressFilter {
         if(!hook(obj.getClass().getMethod("getExpressAdView"),new XC_MethodHook(){
             @Override protected void afterHookedMethod(MethodHookParam p){
                 if(disabled||p.hasThrowable()||!ad.isInstance(p.thisObject)||!(p.getResult() instanceof View))return;
+                View view=(View)p.getResult();
+                if(!viewOwners.bind(view,p.thisObject)){fallback();return;}
                 int f=identities.formatOf(p.thisObject);
                 if(f==ExpressAdIdentity.NONE)return;
                 java.lang.ref.WeakReference<Object> owner=new java.lang.ref.WeakReference<>(p.thisObject);
-                java.util.function.BooleanSupplier valid=()->!disabled&&identities.formatOf(owner.get())==f;
+                java.lang.ref.WeakReference<View> target=new java.lang.ref.WeakReference<>(view);
+                java.util.function.BooleanSupplier valid=()->!disabled&&owner.get()!=null&&target.get()!=null&&viewOwners.owner(target.get())==owner.get()&&identities.formatOf(owner.get())==f;
                 if(f==ExpressAdIdentity.BANNER&&banner){AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_AD_BANNER,"compatible",1);banners.track((View)p.getResult(),valid);}
                 if(f==ExpressAdIdentity.FEED&&feed){AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_NATIVE_AD,"compatible",1);feeds.track((View)p.getResult(),valid);}
             }
