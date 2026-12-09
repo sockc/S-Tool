@@ -267,7 +267,8 @@ public final class SMainHook
                 &&config.isEnabled(FeatureRegistry.UNIVERSAL_TOOLS)
                 &&(config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,lpparam.packageName)
                 ||config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_AD_BANNER,lpparam.packageName)
-                ||config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS,lpparam.packageName))) {
+                ||config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS,lpparam.packageName)
+                ||config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN,lpparam.packageName))) {
             try { new RewardedAdEngine().handleLoadPackage(lpparam); }
             catch(Throwable t){ XposedBridge.log(TAG+"Ad engine initialization failed: "+t.getClass().getSimpleName()); }
         }
