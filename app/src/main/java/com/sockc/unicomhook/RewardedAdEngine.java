@@ -33,7 +33,7 @@ public final class RewardedAdEngine implements HookModule {
     private final WeakIdentityRegistry<BannerState> bannerStates=new WeakIdentityRegistry<>(256);
     private static final class BannerState {
         final WeakReference<View> view;
-        Runnable retry;int step;boolean reported;
+        Runnable retry;int step;boolean reported;java.util.function.BooleanSupplier valid;
         BannerState(View v){view=new WeakReference<>(v);}
     }
     private Runnable rewardScan;
@@ -90,7 +90,16 @@ public final class RewardedAdEngine implements HookModule {
         // A load hook is not proof that the concrete show/reward listener matches.
         if(load==0&&(closeEnabled||diagnostic))AdRuntimeStats.emit(REWARD,"unsupported",1);
         if(bannerEnabled)installBanner();
-        if(nativeEnabled){if(mixedSdkPresent)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_NATIVE_AD,"unsupported",1);else new NativeAdViewFilter().install(loader);}
+        NativeAdViewFilter nativeFilter=new NativeAdViewFilter();
+        if(nativeEnabled&&!mixedSdkPresent)nativeFilter.install(loader);
+        // Domestic express format adaptation only when Pangle is the sole detected SDK.
+        boolean pangleOnly=panglePresent;
+        for(String[] sdk:AdSdkDetector.SDK)if(!"pangle".equals(sdk[0])&&lateProbe.seen(sdk[0]))pangleOnly=false;
+        if(pangleOnly&&lifecycleReady&&(bannerEnabled||nativeEnabled)){
+            if(!new PangleExpressFilter(loader,bannerEnabled,nativeEnabled,this::trackBanner,nativeFilter::trackExternal).install()){
+                if(nativeEnabled)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_NATIVE_AD,"unsupported",1);
+            }
+        }else if(nativeEnabled&&mixedSdkPresent)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_NATIVE_AD,"unsupported",1);
         if((ordinaryEnabled||navEnabled)&&!new OrdinaryAdEngine(loader,ordinaryEnabled,navEnabled).install()){
             if(ordinaryEnabled)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN,"unsupported",1);
             if(navEnabled)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,"unsupported",1);
@@ -348,7 +357,8 @@ public final class RewardedAdEngine implements HookModule {
         return gdt||pag;
     }
     private Object optionalField(Class<?> type,String name){try{return type.getField(name).get(null);}catch(Throwable ignored){return null;}}
-    private void trackBanner(View v){
+    private void trackBanner(View v){trackBanner(v,()->true);}
+    private void trackBanner(View v,java.util.function.BooleanSupplier valid){
         WeakReference<View> ref=new WeakReference<>(v);
         main.post(()->{
             try{
@@ -362,7 +372,7 @@ public final class RewardedAdEngine implements HookModule {
                         @Override public void onViewDetachedFromWindow(View view){cancelBanner(state);}
                     });
                 }
-                startBanner(s);
+                s.valid=valid;startBanner(s);
             }catch(Throwable ignored){AdRuntimeStats.emit(BANNER,"fallback",1);}
         });
     }
@@ -381,7 +391,7 @@ public final class RewardedAdEngine implements HookModule {
     }
     private boolean hideBanner(BannerState s){
         try{
-            View v=s.view.get();if(v==null)return true;
+            View v=s.view.get();if(v==null||s.valid==null||!s.valid.getAsBoolean())return true;
             if(v.getVisibility()==View.GONE)return true;
             if(ordinaryProtected()||OrdinaryAdEngine.active()||!v.isAttachedToWindow()||!v.isShown()||v.getVisibility()!=View.VISIBLE)return false;
             v.setVisibility(View.GONE);

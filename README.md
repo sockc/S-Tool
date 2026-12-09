@@ -421,3 +421,10 @@ GitHub Debug/Release 稳定签名使用：
 - 沿用广告自动跳转保护开关，在已经确认的 AdMob 普通全屏会话中观察 Activity.startActivityForResult 的三参数公开接口。仅隐式 ACTION_VIEW、严格商店或 HTTPS APK 地址，正常原始调用返回后记录类型；未拦截原生 Intent，不保存地址、包名或下载内容，不推断实际启动、下载、安装成功。关闭尝试后的调用单列，不代表已确认二次推广页。其他调用路径、显式组件、selector、混合SDK、激励或不明确会话不处理。
 - 应用配置普通广告区仅展示已选项的简要当日统计，完整统计集中到独立详情；复用单次统计快照，SDK 摘要统一。原有开关及 Airvoy 不变。
 - 二次推广页自动关闭、更多国内SDK净化和系统下载拦截未实现；实机兼容与性能未验证。
+
+
+## V1.6.6 国内模板广告及统计清理（实验）
+- 穿山甲 TTAdNative.loadBannerExpressAd / loadNativeExpressAd 实验适配；共享 NativeExpressAdListener 及 TTNativeExpressAd 需要从真实加载入口区分格式。监听器复用或对象身份冲突保守放弃，延迟识别 SDK 后暂停；仅 Pangle 单一已识别 SDK、完整生命周期保护时启用。仅处理 getExpressAdView 返回的广告控件，不删除父容器、不改变加载或奖励回调。沿用横幅/原生信息流开关。快手横幅、其他格式、混合 SDK 不扩展。
+- 统计页新增清理旧计数和清空全部统计，二次确认，仅操作独立广告统计偏好文件，不更改功能、Scope、断网。旧计数清理保留今日数据及历史接口标签；运行中的进程仍可能提交新事件。显示键数而非实际磁盘字节。
+- 配置、Airvoy 专项不变。实机未验证；二次推广页、系统下载拦截、配置备份恢复尚未实现。
+- 参考：https://www.csjplatform.com/supportcenter/5405 与 https://www.csjplatform.com/supportcenter/5402 。

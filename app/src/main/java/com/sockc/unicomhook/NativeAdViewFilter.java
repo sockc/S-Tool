@@ -22,6 +22,7 @@ final class NativeAdViewFilter {
         View.OnAttachStateChangeListener listener;
         int step;
         boolean reported;
+        java.util.function.BooleanSupplier valid;
         State(View v){view=new WeakReference<>(v);}
     }
     boolean install(ClassLoader loader){
@@ -35,14 +36,18 @@ final class NativeAdViewFilter {
                     @Override protected void afterHookedMethod(MethodHookParam p){
                         if(p.hasThrowable()||!container.isInstance(p.thisObject)||!ad.isInstance(p.args[0]))return;
                         WeakReference<View> ref=new WeakReference<>((View)p.thisObject);
-                        main.post(()->{View v=ref.get();if(v!=null)track(v);});
+                        main.post(()->{View v=ref.get();if(v!=null)track(v,()->true);});
                     }
                 });found=true;
             }catch(Throwable ignored){}
         }
         AdRuntimeStats.emit(FEATURE,found?"compatible":"unsupported",1);return found;
     }
-    private void track(View v){
+    void trackExternal(View v,java.util.function.BooleanSupplier valid){
+        WeakReference<View> ref=new WeakReference<>(v);
+        main.post(()->{View current=ref.get();if(current!=null)track(current,valid);});
+    }
+    private void track(View v,java.util.function.BooleanSupplier valid){
         try{
             State s=states.get(v);
             if(s==null){
@@ -54,7 +59,7 @@ final class NativeAdViewFilter {
                 };
                 v.addOnAttachStateChangeListener(s.listener);
             }
-            start(s);
+            s.valid=valid;start(s);
         }catch(Throwable ignored){AdRuntimeStats.emit(FEATURE,"fallback",1);}
     }
     private void cancel(State s){if(s.retry!=null){main.removeCallbacks(s.retry);s.retry=null;}}
@@ -77,7 +82,7 @@ final class NativeAdViewFilter {
     }
     private boolean hide(State s){
         try{
-            View v=s.view.get();if(v==null||RewardedAdEngine.lateSdkPresent())return true;
+            View v=s.view.get();if(v==null||s.valid==null||!s.valid.getAsBoolean()||RewardedAdEngine.lateSdkPresent())return true;
             Activity a=activity(v.getContext());
             if(a==null||a.isFinishing()||a.isDestroyed())return true;
             boolean full=RewardedClosePolicy.googleAdWindow(a.getClass().getName())||OrdinaryAdEngine.active();

@@ -284,7 +284,7 @@ public final class FeatureRegistry {
                                             "关闭 App 内开启通知/推送引导；不修改通知权限",
                                             false),
                                     sub(UNIVERSAL_AD_BANNER,"通用横幅广告净化（实验）",
-                                            "仅隐藏已识别的 AdMob / MAX / 优量汇 / PAG 原生横幅 View；不拦截广告请求或奖励",false),
+                                            "仅隐藏已识别的 AdMob / MAX / 优量汇 / PAG / 穿山甲模板原生横幅 View；不拦截广告请求或奖励",false),
                                     sub(UNIVERSAL_REWARDED_CLOSE,"激励广告完成后关闭（实验）",
                                             "仅 AdMob 真实奖励回调后、同一广告窗口且唯一明确关闭控件；不跳过播放",false),
                                     sub(UNIVERSAL_AD_DIAGNOSTICS,"广告 SDK 诊断",
@@ -296,7 +296,7 @@ public final class FeatureRegistry {
                                     sub(UNIVERSAL_AD_NAV_GUARD,"广告自动跳转保护（实验）",
                                             "仅已识别 AdMob 普通广告中无手势的商店/直接 APK 重定向；不影响激励广告及普通页面",false),
                                     sub(UNIVERSAL_NATIVE_AD,"原生信息流广告隐藏（实验）",
-                                            "仅 AdMob NativeAdView 已绑定广告控件，不删除列表或业务父容器",false)
+                                            "仅 AdMob NativeAdView / 穿山甲模板信息流已绑定广告控件，不删除列表或业务父容器",false)
                             )
                     ),
                     featureWithSubs(
