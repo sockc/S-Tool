@@ -25,6 +25,7 @@ final class AdRuntimeStats {
         if(feature.startsWith("sdk."))return AdSdkDetector.known(feature.substring(4))&&("detected".equals(event)||"installed".equals(event)
                 ||"shown".equals(event)||"reward_event".equals(event)||"hidden".equals(event)||"adapter_fallback".equals(event)||"ad_clicked".equals(event));
         if("reward_event".equals(event))return FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(feature);
+        if("store_blocked".equals(event)||"apk_blocked".equals(event))return FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(feature);
         if(!("confirmed".equals(event)||"requested".equals(event)||"filtered".equals(event)
                 ||"compatible".equals(event)||"unsupported".equals(event)||"fallback".equals(event))) return false;
         if("taobao.cold_splash".equals(feature)||"taobao.warm_splash".equals(feature)) return "com.taobao.taobao".equals(pkg);
@@ -34,7 +35,7 @@ final class AdRuntimeStats {
         return FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(feature)||FeatureRegistry.UNIVERSAL_MARKETING_POPUP.equals(feature)
                 ||FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT.equals(feature)
                 ||FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(feature)
-                ||FeatureRegistry.UNIVERSAL_AD_BANNER.equals(feature)||FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(feature)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(feature);
+                ||FeatureRegistry.UNIVERSAL_AD_BANNER.equals(feature)||FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(feature)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(feature)||FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(feature);
     }
     static synchronized void emit(String feature,String event,int count) {
         if(context==null||!allowed(packageName,feature,event)||count<=0) return;

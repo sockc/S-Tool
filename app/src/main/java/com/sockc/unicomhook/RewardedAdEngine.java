@@ -38,7 +38,7 @@ public final class RewardedAdEngine implements HookModule {
     private boolean maxPresent,panglePresent,gdtPresent,ksPresent,mixedSdkPresent;
     private volatile WeakReference<Activity> foreground=new WeakReference<>(null);
     private volatile long windowToken;
-    private boolean closeEnabled,bannerEnabled,diagnostic,ordinaryEnabled;
+    private boolean closeEnabled,bannerEnabled,diagnostic,ordinaryEnabled,navEnabled;
     private ClassLoader loader;
     private static long now(){return SystemClock.elapsedRealtime();}
     static boolean ordinaryProtected(){return guardEnabled&&(SESSION.active(now())||MaxRewardObserver.SESSION.active(now())||PangleRewardObserver.SESSION.active(now())||DomesticRewardObserver.GDT.active(now())||DomesticRewardObserver.KS.active(now()));}
@@ -49,7 +49,8 @@ public final class RewardedAdEngine implements HookModule {
         bannerEnabled=c.isUniversalAppEnabled(BANNER,p.packageName);
         diagnostic=c.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS,p.packageName);
         ordinaryEnabled=c.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN,p.packageName);
-        guardEnabled=closeEnabled||bannerEnabled||diagnostic||ordinaryEnabled;
+        navEnabled=c.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,p.packageName);
+        guardEnabled=closeEnabled||bannerEnabled||diagnostic||ordinaryEnabled||navEnabled;
         if(!guardEnabled)return;
         for(String[] sdk:AdSdkDetector.SDK){
             if(AdSdkDetector.detected(loader,sdk)){AdRuntimeStats.emit("sdk."+sdk[0],"detected",1);if("max".equals(sdk[0]))maxPresent=true;if("pangle".equals(sdk[0]))panglePresent=true;if("gdt".equals(sdk[0]))gdtPresent=true;if("ks".equals(sdk[0]))ksPresent=true;if(!"admob".equals(sdk[0]))mixedSdkPresent=true;}
@@ -59,7 +60,7 @@ public final class RewardedAdEngine implements HookModule {
         if(gdtPresent&&!new DomesticRewardObserver(loader,false).install())AdRuntimeStats.emit("sdk.gdt","adapter_fallback",1);
         if(ksPresent&&!new DomesticRewardObserver(loader,true).install())AdRuntimeStats.emit("sdk.ks","adapter_fallback",1);
         int load=0;
-        if(closeEnabled||bannerEnabled||diagnostic||ordinaryEnabled){
+        if(closeEnabled||bannerEnabled||diagnostic||ordinaryEnabled||navEnabled){
             try{installActivityHooks();lifecycleReady=true;}catch(Throwable t){fallback();}
             load+=installGoogleLoad("com.google.android.gms.ads.rewarded.RewardedAd");
             load+=installGoogleLoad("com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd");
@@ -67,7 +68,10 @@ public final class RewardedAdEngine implements HookModule {
         // A load hook is not proof that the concrete show/reward listener matches.
         if(load==0)AdRuntimeStats.emit(REWARD,"unsupported",1);
         if(bannerEnabled)installBanner();
-        if(ordinaryEnabled&&!new OrdinaryAdEngine(loader).install())AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN,"unsupported",1);
+        if((ordinaryEnabled||navEnabled)&&!new OrdinaryAdEngine(loader,ordinaryEnabled,navEnabled).install()){
+            if(ordinaryEnabled)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN,"unsupported",1);
+            if(navEnabled)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,"unsupported",1);
+        }
     }
     private void fallback(){AdRuntimeStats.emit(REWARD,"fallback",1);}
     private synchronized boolean hook(Method method,XC_MethodHook callback){

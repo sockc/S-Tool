@@ -24,12 +24,15 @@ final class OrdinaryAdEngine {
     private final WeakIdentityRegistry<Long> callbacks=new WeakIdentityRegistry<>(128);
     private final Set<Method> hooks=new HashSet<>();
     private final ClassLoader loader;
+    private final boolean autoClose,navigationGuard;
+    private AdNavigationGuard guard;
+    private Runnable scanTask;
     private final List<Class<?>> types=new ArrayList<>();
     private Class<?> callbackType,errorType;
     private WeakReference<Activity> foreground=new WeakReference<>(null);
     private long scheduled;
     private boolean ready;
-    OrdinaryAdEngine(ClassLoader loader){this.loader=loader;}
+    OrdinaryAdEngine(ClassLoader loader,boolean autoClose,boolean navigationGuard){this.loader=loader;this.autoClose=autoClose;this.navigationGuard=navigationGuard;}
     static boolean active(){return SESSION.active(SystemClock.elapsedRealtime());}
     private long now(){return SystemClock.elapsedRealtime();}
     private void emit(String event){AdRuntimeStats.emit(FEATURE,event,1);}
@@ -63,8 +66,15 @@ final class OrdinaryAdEngine {
                     }
                 });
             }
-            ready=any;return any;
+            ready=any;
+            if(navigationGuard&&any){guard=new AdNavigationGuard(this);if(!guard.install())AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,"unsupported",1);}
+            return any;
         }catch(Throwable ignored){return false;}
+    }
+    boolean navigationAllowed(Activity a){
+        return navigationGuard&&ready&&a!=null&&foreground.get()==a&&a.hasWindowFocus()&&!a.isFinishing()&&!a.isDestroyed()
+                &&RewardedClosePolicy.googleAdWindow(a.getClass().getName())&&!RewardedAdEngine.ordinaryProtected()
+                &&SESSION.navigationAllowed(a,now());
     }
     private boolean ordinary(Object ad){for(Class<?> t:types)if(t.isInstance(ad))return true;return false;}
     private void observeLoad(Object cb){
@@ -114,9 +124,9 @@ final class OrdinaryAdEngine {
             Long t=callbacks.get(p.thisObject);if(t==null)return;
             if(p.hasThrowable()){SESSION.invalidate(t);return;}
             if(type==0&&SESSION.shown(t,p.thisObject,now()))main.post(()->schedule(t));
-            if(type==1&&SESSION.dismissed(t,p.thisObject,now()))emit("confirmed");
-            if(type==2)SESSION.end(t);
-            if(type==3)SESSION.externalClick(t,p.thisObject,now());
+            if(type==1){if(SESSION.dismissed(t,p.thisObject,now()))emit("confirmed");main.post(()->cancelIf(t));}
+            if(type==2){SESSION.end(t);main.post(()->cancelIf(t));}
+            if(type==3){SESSION.externalClick(t,p.thisObject,now());main.post(()->cancelIf(t));}
         }
     };}
     private boolean installLifecycle()throws Exception{
@@ -131,24 +141,46 @@ final class OrdinaryAdEngine {
             }
         });
         boolean pause=hook(Activity.class.getDeclaredMethod("onPause"),new XC_MethodHook(){
-            @Override protected void afterHookedMethod(MethodHookParam p){if(foreground.get()==p.thisObject)foreground=new WeakReference<>(null);}
+            @Override protected void afterHookedMethod(MethodHookParam p){if(foreground.get()==p.thisObject){foreground=new WeakReference<>(null);cancelScan();}}
         });
         boolean destroy=hook(Activity.class.getDeclaredMethod("onDestroy"),new XC_MethodHook(){
             @Override protected void afterHookedMethod(MethodHookParam p){
-                if(foreground.get()==p.thisObject)foreground=new WeakReference<>(null);
+                if(foreground.get()==p.thisObject){foreground=new WeakReference<>(null);cancelScan();}
                 // Dismiss callbacks may arrive just after destroy. No further click is possible.
             }
         });
-        return resume&&pause&&destroy;
+        boolean touch=hook(Activity.class.getDeclaredMethod("dispatchTouchEvent",android.view.MotionEvent.class),new XC_MethodHook(){
+            @Override protected void beforeHookedMethod(MethodHookParam p){SESSION.userInput(p.thisObject,now());if(foreground.get()==p.thisObject)cancelScan();}
+        });
+        boolean key=hook(Activity.class.getDeclaredMethod("dispatchKeyEvent",android.view.KeyEvent.class),new XC_MethodHook(){
+            @Override protected void beforeHookedMethod(MethodHookParam p){SESSION.userInput(p.thisObject,now());if(foreground.get()==p.thisObject)cancelScan();}
+        });
+        return resume&&pause&&destroy&&touch&&key;
     }
+    private void cancelScan(){if(scanTask!=null){main.removeCallbacks(scanTask);scanTask=null;}}
+    private void cancelIf(long token){if(scheduled==token)cancelScan();}
     private void schedule(long t){
-        Activity a=foreground.get();if(a==null||scheduled==t||!SESSION.eligible(t,a,now()))return;scheduled=t;
-        WeakReference<Activity> ref=new WeakReference<>(a);
-        for(long delay:new long[]{250,750,1500,3000,6000,10000,15000})main.postDelayed(()->attempt(t,ref.get()),delay);
+        Activity a=foreground.get();if(!autoClose||a==null||scheduled==t||!SESSION.eligible(t,a,now()))return;
+        cancelScan();scheduled=t;WeakReference<Activity> ref=new WeakReference<>(a);
+        long[] times={250,750,1500,3000,6000,10000,15000};
+        scanTask=new Runnable(){int step;
+            @Override public void run(){
+                if(scanTask!=this)return;
+                Activity current=ref.get();
+                if(current==null||foreground.get()!=current||!SESSION.eligible(t,current,now())){cancelScan();return;}
+                attempt(t,current);
+                if(scanTask!=this)return;
+                if(!SESSION.eligible(t,current,now())||++step>=times.length){cancelScan();return;}
+                main.postDelayed(this,times[step]-times[step-1]);
+            }
+        };
+        main.postDelayed(scanTask,times[0]);
     }
     private void attempt(long t,Activity a){
         try{
             if(a==null||foreground.get()!=a||!a.hasWindowFocus()||a.isFinishing()||a.isDestroyed()||RewardedAdEngine.ordinaryProtected()||!SESSION.eligible(t,a,now()))return;
+            android.view.accessibility.AccessibilityManager am=(android.view.accessibility.AccessibilityManager)a.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
+            if(am==null||am.isEnabled()){SESSION.userInput(a,now());return;}
             View root=a.getWindow().getDecorView();if(root==null||!root.isShown())return;
             List<View> found=new ArrayList<>();int[] nodes={0};scan(root,found,nodes,0);
             if(nodes[0]>400||found.size()!=1||!SESSION.claim(t,a,now()))return;

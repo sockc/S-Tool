@@ -368,3 +368,10 @@ GitHub Debug/Release 稳定签名使用：
 - 新增默认关闭的 AdMob 普通插页/App Open 关闭开关，支持冷启动与热启动所展示的 App Open 广告。通过真实 SDK load/show 与 FullScreenContentCallback、独立会话、新 AdActivity、明确原生关闭按钮和原始退出回调确认；不伪造回调，不跳过倒计时，不处理激励广告。发现其他已知 SDK 则停用此自动关闭；回调复用、窗口切换和冲突保守回退。新版 SDK 接口、没有显式原生按钮的 WebView 广告尚不支持。
 - 保留 Airvoy、断网及原配置。原有横幅开关已开启的 APP 会获得新增适配；关闭该开关可停用。自动商店跳转、下载保护、二次推广页和通用信息流暂未实现。全部新增适配需实机测试。
 - 参考：https://developers.google.com/admob/android/interstitial ；https://developers.google.com/admob/android/app-open ；https://www.pangleglobal.com/integration/android-banner-ads-sdk 。
+
+
+## V1.5.8 普通广告自动跳转保护（实验）
+- 新增默认关闭的逐 APP 开关：已确认普通 AdMob 全屏会话、同一 SDK AdActivity、SDK 自己的 WebViewClient、主框架 GET 自动重定向、无手势、无已观察触摸/键盘输入、无激励会话且无启用的无障碍服务时，取消精确 Google Play 商品链接及严格 HTTPS 直接 APK 路径。只在 API 24+ 的 WebResourceRequest 回调中处理，不拦截普通 APP 页面、用户主动点击、系统安装、DownloadManager、原生外部 Intent 或未知跳转；不保证所有自动下载被阻止。独立于普通广告自动关闭开关。
+- 普通广告自动关闭使用单个有界重试任务，退出、暂停、用户输入、会话结束后取消；无障碍启用时放弃自动点击。广告跳转单独统计，不计入已关闭广告数量。不读取或保存链接、包名、奖励内容。
+- Airvoy 及既有配置、防火墙保持不变。二次推广页、通用信息流、更多国内横幅及原生跳转/下载仍未实现；新增能力未实机验证。
+- 参考：https://developer.android.com/reference/android/webkit/WebViewClient ；https://developer.android.com/distribute/marketing-tools/linking-to-google-play 。
