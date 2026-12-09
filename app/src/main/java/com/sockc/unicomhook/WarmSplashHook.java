@@ -25,7 +25,7 @@ final class WarmSplashHook {
     private void cancel(){if(task!=null){main.removeCallbacks(task);task=null;}}
     void install(){
         XposedHelpers.findAndHookMethod(Activity.class,"onStart",new XC_MethodHook(){
-            @Override protected void afterHookedMethod(MethodHookParam p){if(!p.hasThrowable())state.start(p.thisObject,now());}
+            @Override protected void afterHookedMethod(MethodHookParam p){if(!p.hasThrowable()&&pkg.equals(((Activity)p.thisObject).getPackageName()))state.start(p.thisObject,now());}
         });
         XposedHelpers.findAndHookMethod(Activity.class,"onStop",new XC_MethodHook(){
             @Override protected void afterHookedMethod(MethodHookParam p){state.stop(p.thisObject,now());}
@@ -91,7 +91,7 @@ final class WarmSplashHook {
         if(!v.isShown()||!v.isAttachedToWindow())return;
         if(v.isClickable()&&v.isEnabled()&&v.getWidth()>0&&v.getHeight()>0&&!(v instanceof android.webkit.WebView)&&!(v instanceof android.widget.CompoundButton)){
             float density=v.getResources().getDisplayMetrics().density;android.graphics.Rect rect=new android.graphics.Rect();
-            if(v.getWidth()<=120*density&&v.getHeight()<=72*density&&v.getGlobalVisibleRect(rect)){
+            if(v.getWidth()<=120*density&&v.getHeight()<=72*density&&v.getGlobalVisibleRect(rect)&&rect.width()>0&&rect.height()>0){
                 String id="";try{if(v.getId()!=View.NO_ID)id=v.getResources().getResourceEntryName(v.getId());}catch(Throwable ignored){}
                 String text=v instanceof TextView?String.valueOf(((TextView)v).getText()):"";
                 String desc=v.getContentDescription()==null?"":v.getContentDescription().toString();

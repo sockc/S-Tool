@@ -241,3 +241,10 @@ def adRuntimeEfficiencyVerify = tasks.register('verifyAdRuntimeEfficiency', Java
     mainClass.set('com.sockc.unicomhook.AdRuntimeEfficiencyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adRuntimeEfficiencyVerify }
+
+def warmSplashVerify = tasks.register('verifyWarmSplashPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.WarmSplashPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn warmSplashVerify }
