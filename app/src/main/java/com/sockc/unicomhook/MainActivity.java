@@ -224,6 +224,9 @@ public final class MainActivity extends Activity {
         ImageView shield=new ImageView(this);shield.setImageDrawable(new HomeGlyph("shield",COLOR_ACCENT));shield.setPadding(dp(9),dp(9),dp(9),dp(9));shield.setBackground(gradient(0xffd9efff,0xffb7d9ff,23));upper.addView(shield,new LinearLayout.LayoutParams(dp(70),dp(70)));hero.addView(upper);
         LinearLayout metrics=row();homeEnabled=text("0",28,COLOR_ACCENT,Typeface.BOLD);homeBlocked=text("0",28,COLOR_ACCENT,Typeface.BOLD);weight(metrics,metric("已配置应用",homeEnabled));weight(metrics,metric("今日已记录处理",homeBlocked));hero.addView(metrics,topMargin(dp(15)));hero.setOnClickListener(v->showPage(2));body.addView(hero,topMargin(dp(15)));
         LinearLayout enabled=card();enabled.addView(heading("已启用应用","全部应用",()->showPage(1)));homeEnabledHeading=text("",12,COLOR_SUBTEXT,Typeface.NORMAL);enabled.addView(homeEnabledHeading,topMargin(dp(6)));enabledTiles=vertical();enabled.addView(enabledTiles,topMargin(dp(10)));body.addView(enabled,topMargin(dp(13)));
+        body.addView(heading("广告净化",null,null),topMargin(dp(19)));
+        LinearLayout adQuick=card();adQuick.addView(linkRow("shield","批量普通去广告","选择多个应用，一次配置七项功能",()->openBatchAds()));
+        adQuick.addView(linkRow("chart","广告运行诊断","区分实际处理、SDK 接口匹配及奖励回调",()->showPage(2)));body.addView(adQuick,topMargin(dp(10)));
         body.addView(heading("快捷功能",null,null),topMargin(dp(19)));dashboardShortcuts=vertical();body.addView(dashboardShortcuts,topMargin(dp(10)));
         body.addView(heading("更多功能",null,null),topMargin(dp(19)));LinearLayout more=card();
         more.addView(linkRow("shield","隐私增强","六类独立保护，按应用设置",()->showPage(3)));
@@ -244,6 +247,7 @@ public final class MainActivity extends Activity {
         LinearLayout filters=row();String[] filterNames={"全部","已启用","未启用","已断网"};
         for(int i=0;i<filterNames.length;i++){final int which=i;TextView chip=smallAction(filterNames[i],()->{appFilter=which;appPageLimit=60;updateAppFilters();renderApps();});appFilters[i]=chip;weight(filters,chip);}
         body.addView(filters,topMargin(dp(6)));
+        body.addView(smallAction("批量普通去广告",()->openBatchAds()),topMargin(dp(6)));
         firewallListAction=smallAction("核对断网规则",()->checkFirewallList());
         body.addView(firewallListAction,topMargin(dp(5)));updateAppFilters();
         appsHeading=text("",13,COLOR_SUBTEXT,Typeface.NORMAL);body.addView(appsHeading);appDirectory=vertical();body.addView(appDirectory,topMargin(dp(6)));
@@ -252,7 +256,11 @@ public final class MainActivity extends Activity {
     private View buildStatsPage(){ScrollView s=pageScroll();LinearLayout b=pageBody(s);b.addView(text("统计与运行状态",26,COLOR_TEXT,Typeface.BOLD));b.addView(text("仅统计已记录的本地事件，不代表全部广告或提示。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));statsDirectory=vertical();b.addView(statsDirectory,topMargin(dp(12)));b.addView(buildStatusCard(),topMargin(dp(13)));return s;}
     private View buildSettingsPage(){
         ScrollView s=pageScroll();LinearLayout body=pageBody(s);body.addView(text("设置",26,COLOR_TEXT,Typeface.BOLD));body.addView(text("S-Tool "+getVersion(getPackageName())+" · 保留原有配置",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));body.addView(heading("通用保护与功能",null,null),topMargin(dp(18)));
-        for(String cap:FeatureRegistry.universalCapabilities())body.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)),topMargin(dp(8)));
+        for(String cap:FeatureRegistry.universalCapabilities())if(cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+".")&&!FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(cap)&&!FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS.equals(cap))body.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)),topMargin(dp(8)));
+        body.addView(heading("激励广告与诊断",null,null),topMargin(dp(18)));
+        for(String cap:new String[]{FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS})body.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)),topMargin(dp(8)));
+        body.addView(heading("隐私保护",null,null),topMargin(dp(18)));
+        for(String cap:FeatureRegistry.universalCapabilities())if(!cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+"."))body.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)),topMargin(dp(8)));
         body.addView(linkRow("shield","应用断网","独立 Root 防火墙",()->openNetworkFirewall()),topMargin(dp(10)));
         body.addView(heading("批量配置",null,null),topMargin(dp(18)));body.addView(buildQuickActions(),topMargin(dp(8)));body.addView(text("修改配置后，请彻底结束目标 App 进程再打开；取消配置不会擅自移除 LSPosed 作用域。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(12)));return s;
     }
@@ -270,7 +278,7 @@ public final class MainActivity extends Activity {
             for(HomeAppPolicy.App a:all)if(a.active()){enabled++;if(a.count>0&&!ScopeServiceBridge.isInScope(a.pkg))pending++;}
             boolean connected=ScopeServiceBridge.isConnected();homeState.setText(!crossProcessAvailable?"配置桥不可用":connected?"LSPosed 已连接":"LSPosed 未连接");homeState.setTextColor(crossProcessAvailable&&connected?COLOR_TEXT:COLOR_WARN);
             homeScope.setText(!crossProcessAvailable?"请检查跨进程配置桥":!connected?"已配置不等于已注入":pending==0?"当前配置均在 Scope":"配置桥可用 · "+pending+" 个应用待 Scope");homeEnabled.setText(String.valueOf(enabled));
-            long[] totals=AdRuntimeStats.todayTotals(this);homeBlocked.setText(String.valueOf(totals[1]+totals[2]));homeEnabledHeading.setText(enabled==0?"暂无已启用应用，前往应用管理添加":"共 "+enabled+" 个 · 已配置或已核对断网优先展示");
+            List<AdRuntimeStats.TodayEntry> daily=AdRuntimeStats.todayEntries(this);long[] totals=AdRuntimeStats.totals(daily);homeBlocked.setText(String.valueOf(totals[1]+totals[2]));homeEnabledHeading.setText(enabled==0?"暂无已启用应用，前往应用管理添加":"共 "+enabled+" 个 · 已配置或已核对断网优先展示");
             enabledTiles.removeAllViews();LinearLayout tileRow=null;int shown=0,columns=getResources().getConfiguration().screenWidthDp>=560?5:4;
             for(HomeAppPolicy.App a:all){if(!a.active()||shown>=columns*2)continue;if(shown%columns==0){tileRow=row();enabledTiles.addView(tileRow,topMargin(dp(6)));}
                 LinearLayout tile=vertical();tile.setGravity(Gravity.CENTER);tile.setPadding(dp(2),dp(8),dp(2),dp(8));tile.setBackground(rounded(0xfff2f7ff,13));tile.addView(appIcon(a.pkg,42));TextView name=text(a.label,12,COLOR_TEXT,Typeface.BOLD);name.setSingleLine();name.setEllipsize(TextUtils.TruncateAt.END);name.setGravity(Gravity.CENTER);tile.addView(name,topMargin(dp(6)));
@@ -278,7 +286,7 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.setMargins(dp(3),0,dp(3),0);tileRow.addView(tile,lp);shown++;}
             if(tileRow!=null&&shown%columns!=0)for(int i=shown%columns;i<columns;i++)tileRow.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));
             if(shown==0)enabledTiles.addView(smallAction("选择应用",()->showPage(1)));
-            renderShortcuts();if(currentPage==1){renderApps();}if(currentPage==2)renderStats(totals);
+            renderShortcuts();if(currentPage==1){renderApps();}if(currentPage==2)renderStats(totals,daily);
         }finally{rendering=false;}
     }
     private void renderShortcuts(){
@@ -333,6 +341,53 @@ public final class MainActivity extends Activity {
         if(n<apps.size()){final int count=enabled;appDirectory.addView(smallAction("显示更多应用（剩余 "+(apps.size()-n)+"）",()->{appPageLimit=Math.max(appPageLimit,count)+60;renderApps();}),topMargin(dp(10)));}
         appsScroll.post(()->{if(currentPage==1){appsScroll.scrollTo(0,oldY);if(pendingAppScroll==oldY)pendingAppScroll=-1;}});
     }
+    private Set<String> batchEligible(){
+        Set<String> eligible=new HashSet<>();
+        for(ApplicationInfo app:installedApps)if((app.flags&ApplicationInfo.FLAG_SYSTEM)==0&&(app.flags&ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)==0&&!OrdinaryAdPreset.capabilities(app.packageName).isEmpty())eligible.add(app.packageName);
+        return eligible;
+    }
+    private void openBatchAds(){
+        if(!crossProcessAvailable){Toast.makeText(this,"配置桥不可用",Toast.LENGTH_SHORT).show();return;}
+        reloadInstalledApps();
+        Set<String> eligible=batchEligible();List<HomeAppPolicy.App> apps=HomeAppPolicy.sorted(allConfiguredApps(),false,"");
+        apps.removeIf(a->!eligible.contains(a.pkg));
+        if(apps.isEmpty()){Toast.makeText(this,"没有可批量配置的第三方应用",Toast.LENGTH_SHORT).show();return;}
+        Map<String,?> snapshot=preferences.getAll();
+        CharSequence[] labels=new CharSequence[apps.size()];
+        for(int i=0;i<apps.size();i++){HomeAppPolicy.App a=apps.get(i);labels[i]=a.label+" · "+OrdinaryAdPreset.selected(snapshot,a.pkg)+"/7";}
+        Set<String> picked=new java.util.LinkedHashSet<>();
+        AlertDialog dlg=new AlertDialog.Builder(this).setTitle("选择应用（最多 "+BatchAdPolicy.MAX+" 个）")
+                .setMultiChoiceItems(labels,null,(dialog,which,on)->{
+                    String pkg=apps.get(which).pkg;
+                    if(on){if(picked.size()>=BatchAdPolicy.MAX){((AlertDialog)dialog).getListView().setItemChecked(which,false);Toast.makeText(this,"最多选择 "+BatchAdPolicy.MAX+" 个",Toast.LENGTH_SHORT).show();}else picked.add(pkg);}
+                    else picked.remove(pkg);
+                }).setNegativeButton("取消",null).setPositiveButton("开启普通去广告",(dialog,w)->confirmBatchAds(new ArrayList<>(picked),true))
+                .setNeutralButton("关闭普通去广告",(dialog,w)->confirmBatchAds(new ArrayList<>(picked),false)).create();
+        dlg.show();
+    }
+    private void confirmBatchAds(List<String> picked,boolean on){
+        if(picked.isEmpty()){Toast.makeText(this,"请先选择应用",Toast.LENGTH_SHORT).show();return;}
+        String message="只修改所选 "+picked.size()+" 个 APP 的七项普通广告设置。"+(on?"含实验功能；必要时启用全局开关，可能恢复其他已选择的 APP。":"保留全局开关和其他 APP。")+" 激励、隐私、专项和断网配置不变。配置后需重启目标 APP。";
+        new AlertDialog.Builder(this).setTitle(on?"批量开启？":"批量关闭？").setMessage(message).setNegativeButton("取消",null)
+                .setPositiveButton("确认",(d,w)->applyBatchAds(picked,on)).show();
+    }
+    private void applyBatchAds(List<String> picked,boolean on){
+        if(!crossProcessAvailable)return;
+        reloadInstalledApps();
+        try{
+            Map<String,Boolean> changes=BatchAdPolicy.changes(preferences.getAll(),picked,batchEligible(),on,true);
+            SharedPreferences.Editor e=preferences.edit();
+            for(Map.Entry<String,Boolean> item:changes.entrySet())e.putBoolean(item.getKey(),item.getValue());
+            boolean ok=e.putLong(FeaturePrefs.KEY_LAST_CHANGED_AT,System.currentTimeMillis()).commit();
+            refreshSummary();refreshUniversalMenuStatuses();
+            Toast.makeText(this,ok?"已保存 "+picked.size()+" 个 APP，请重启目标应用":"配置保存失败",Toast.LENGTH_SHORT).show();
+            if(ok&&on){
+                List<String> missing=new ArrayList<>();for(String pkg:picked)if(!ScopeServiceBridge.isInScope(pkg))missing.add(pkg);
+                if(!missing.isEmpty()&&ScopeServiceBridge.isConnected())new AlertDialog.Builder(this).setTitle("申请 LSPosed Scope？").setMessage("所选应用中 "+missing.size()+" 个尚未授权。仅申请这些应用，不移除已有 Scope。").setNegativeButton("稍后",null).setPositiveButton("申请",(d,w)->ScopeServiceBridge.requestScopes(missing,(pkg,state,msg)->runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())refreshSummary();}))).show();
+                else if(!missing.isEmpty())Toast.makeText(this,"LSPosed 未连接，请手动授权 Scope",Toast.LENGTH_LONG).show();
+            }
+        }catch(IllegalArgumentException ex){Toast.makeText(this,"应用列表已变化，请重新选择",Toast.LENGTH_LONG).show();}
+    }
     private void openFeature(String id){
         FeatureRegistry.Feature f=FeatureRegistry.findFeature(id);
         if(f!=null)for(String pkg:f.packages)if(appLabels.containsKey(pkg)){openAppDetail(pkg);return;}
@@ -342,10 +397,27 @@ public final class MainActivity extends Activity {
     private void openAppDetail(String pkg){
         Intent i=new Intent(this,AppConfigActivity.class);i.putExtra(AppConfigActivity.EXTRA_PACKAGE,pkg);startActivity(i);
     }
-    private void renderStats(long[] totals){
+    private void renderStats(long[] totals,List<AdRuntimeStats.TodayEntry> entries){
         statsDirectory.removeAllViews();LinearLayout c=card();c.addView(text("今日已记录事件",18,COLOR_TEXT,Typeface.BOLD));LinearLayout metrics=row();weight(metrics,metric("确认控件消失",text(String.valueOf(totals[1]),27,COLOR_ACCENT,Typeface.BOLD)));weight(metrics,metric("过滤事件",text(String.valueOf(totals[2]),27,COLOR_ACCENT,Typeface.BOLD)));c.addView(metrics,topMargin(dp(12)));c.addView(text("请求 "+totals[0]+" 次 · 回退 "+totals[3]+" 次",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(9)));statsDirectory.addView(c);
-        List<AdRuntimeStats.TodayEntry> entries=AdRuntimeStats.todayEntries(this);for(AdRuntimeStats.TodayEntry entry:entries){LinearLayout v=card();LinearLayout r=row();r.addView(appIcon(entry.pkg,32));TextView label=text(appLabels.getOrDefault(entry.pkg,entry.pkg),15,COLOR_TEXT,Typeface.BOLD);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.leftMargin=dp(8);r.addView(label,lp);v.addView(r);String name=FeatureRegistry.universalCapabilityTitle(entry.feature);if(name.equals(entry.feature)){if(entry.feature.equals("taobao.cold_splash"))name="淘宝冷启动";else if(entry.feature.equals("taobao.warm_splash"))name="淘宝热启动";else if(entry.feature.equals("tiktok.feed_ads"))name="TikTok 推荐流";else{FeatureRegistry.Feature f=FeatureRegistry.findFeature(entry.feature);if(f!=null)name=f.title;}}v.addView(text(name,13,COLOR_TEXT,Typeface.BOLD),topMargin(dp(6)));v.addView(text(AdRuntimeStats.summary(this,entry.pkg,entry.feature),12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));statsDirectory.addView(v,topMargin(dp(8)));}
+        AdStatsSnapshot snap=AdRuntimeStats.snapshot(this);
+        LinearLayout sdk=card();sdk.addView(text("广告 SDK 运行诊断",18,COLOR_TEXT,Typeface.BOLD));
+        sdk.addView(text("今日识别/回调记录涉及 "+snap.packages().size()+" 个应用 · SDK 展示 "+snap.sdkTotal("shown")+" · 奖励回调 "+(snap.sdkTotal("reward_event")+snap.admobRewardTotal())+" · 退出 "+snap.sdkTotal("hidden")+" · 回退 "+snap.sdkTotal("adapter_fallback"),12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(8)));
+        sdk.addView(text("SDK 回调单独统计，不等于奖励到账或广告屏蔽成功。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
+        sdk.addView(smallAction("查看各 APP SDK 诊断",()->showSdkDiagnostics()),topMargin(dp(8)));statsDirectory.addView(sdk,topMargin(dp(8)));
+        for(AdRuntimeStats.TodayEntry entry:entries){LinearLayout v=card();LinearLayout r=row();r.addView(appIcon(entry.pkg,32));TextView label=text(appLabels.getOrDefault(entry.pkg,entry.pkg),15,COLOR_TEXT,Typeface.BOLD);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.leftMargin=dp(8);r.addView(label,lp);v.addView(r);String name=FeatureRegistry.universalCapabilityTitle(entry.feature);if(name.equals(entry.feature)){if(entry.feature.equals("taobao.cold_splash"))name="淘宝冷启动";else if(entry.feature.equals("taobao.warm_splash"))name="淘宝热启动";else if(entry.feature.equals("tiktok.feed_ads"))name="TikTok 推荐流";else{FeatureRegistry.Feature f=FeatureRegistry.findFeature(entry.feature);if(f!=null)name=f.title;}}v.addView(text(name,13,COLOR_TEXT,Typeface.BOLD),topMargin(dp(6)));v.addView(text(AdRuntimeStats.summary(this,entry.pkg,entry.feature),12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));statsDirectory.addView(v,topMargin(dp(8)));}
         if(entries.isEmpty())statsDirectory.addView(text("暂无今日统计记录。",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(10)));
+    }
+
+    private void showSdkDiagnostics(){
+        AdStatsSnapshot s=AdRuntimeStats.snapshot(this);List<String> pkgs=new ArrayList<>(s.packages());
+        if(pkgs.isEmpty()){new AlertDialog.Builder(this).setTitle("SDK 诊断").setMessage("今日暂无 SDK 记录。请在目标 APP 开启相应功能并重启。").setPositiveButton("关闭",null).show();return;}
+        CharSequence[] labels=new CharSequence[pkgs.size()];
+        for(int i=0;i<pkgs.size();i++){String pkg=pkgs.get(i);labels[i]=appLabels.getOrDefault(pkg,pkg)+" · "+s.sdkObserved(pkg)+" 类";}
+        new AlertDialog.Builder(this).setTitle("选择应用").setItems(labels,(d,w)->{
+            String pkg=pkgs.get(w);AdStatsSnapshot current=AdRuntimeStats.snapshot(this);StringBuilder body=new StringBuilder();
+            for(String[] sdk:AdSdkDetector.SDK)body.append(sdk[1]).append("：").append(current.sdkSummary(pkg,sdk[0])).append("\n\n");
+            new AlertDialog.Builder(this).setTitle(appLabels.getOrDefault(pkg,pkg)).setMessage(body.toString().trim()).setPositiveButton("关闭",null).show();
+        }).setNegativeButton("关闭",null).show();
     }
 
     private View buildUniversalMenuCard(

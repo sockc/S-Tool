@@ -67,6 +67,7 @@ final class AdRuntimeStats {
         if("compatible".equals(e)||"unsupported".equals(e)) editor.putString(pkg+"."+f+".compat",e);
         editor.apply();
     }
+    static AdStatsSnapshot snapshot(Context c){return new AdStatsSnapshot(c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getAll(),day());}
     static int count(Context c,String pkg,String f,String e) {
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);String k=pkg+"."+f+"."+e;
         return p.getInt(k+".day",0)==day()?p.getInt(k,0):0;
@@ -98,7 +99,8 @@ final class AdRuntimeStats {
         list.sort((a,b)->{int n=Long.compare(b.counts[1]+b.counts[2],a.counts[1]+a.counts[2]);return n!=0?n:(a.pkg+a.feature).compareTo(b.pkg+b.feature);});
         return list;
     }
-    static long[] todayTotals(Context c){long[] totals=new long[4];for(TodayEntry e:todayEntries(c))for(int i=0;i<4;i++)totals[i]+=e.counts[i];return totals;}
+    static long[] todayTotals(Context c){return totals(todayEntries(c));}
+    static long[] totals(java.util.List<TodayEntry> entries){long[] totals=new long[4];for(TodayEntry e:entries)for(int i=0;i<4;i++)totals[i]+=e.counts[i];return totals;}
     static String sdkSummary(Context c,String pkg,String sdk){
         int seen=count(c,pkg,"sdk."+sdk,"detected"),installed=count(c,pkg,"sdk."+sdk,"installed");
         String f="sdk."+sdk;
