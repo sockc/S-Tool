@@ -61,7 +61,7 @@ public final class NetworkFirewallActivity extends Activity {
         }
     }
     private interface Task { FirewallPolicy.Snapshot call()throws Exception; }
-    private void refresh(){run("正在读取防火墙规则…",()->RootNetworkFirewall.refresh(getApplicationContext()));}
+    private void refresh(){if(busy)return;loadApps();run("正在读取防火墙规则…",()->RootNetworkFirewall.refresh(getApplicationContext()));}
     private void run(String message,Task task){
         if(busy)return;busy=true;status.setText(message);refresh.setEnabled(false);clear.setEnabled(false);render();
         WORK.execute(()->{
