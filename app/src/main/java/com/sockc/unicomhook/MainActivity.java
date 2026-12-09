@@ -64,6 +64,8 @@ public final class MainActivity extends Activity {
     private SharedPreferences preferences;
     private boolean crossProcessAvailable;
     private boolean updatingSwitches;
+    private static final int BACKUP_EXPORT=8711,BACKUP_IMPORT=8712;
+    private boolean backupBusy;
 
     private TextView configStatus;
     private TextView enabledSummary;
@@ -262,7 +264,74 @@ public final class MainActivity extends Activity {
         body.addView(heading("隐私保护",null,null),topMargin(dp(18)));
         for(String cap:FeatureRegistry.universalCapabilities())if(!cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+"."))body.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)),topMargin(dp(8)));
         body.addView(linkRow("shield","应用断网","独立 Root 防火墙",()->openNetworkFirewall()),topMargin(dp(10)));
+        body.addView(heading("配置备份与恢复",null,null),topMargin(dp(18)));
+        body.addView(linkRow("settings","导出功能配置","本地备份功能开关与逐 APP 选择",()->chooseConfigBackup(true)),topMargin(dp(8)));
+        body.addView(linkRow("settings","导入功能配置","校验文件并预览变更后合并",()->chooseConfigBackup(false)),topMargin(dp(8)));
         body.addView(heading("批量配置",null,null),topMargin(dp(18)));body.addView(buildQuickActions(),topMargin(dp(8)));body.addView(text("修改配置后，请彻底结束目标 App 进程再打开；取消配置不会擅自移除 LSPosed 作用域。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(12)));return s;
+    }
+    private void chooseConfigBackup(boolean export){
+        if(backupBusy)return;
+        if(!export&&!crossProcessAvailable){Toast.makeText(this,"配置桥不可用，暂不能恢复",Toast.LENGTH_LONG).show();return;}
+        Intent i=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);i.setType(export?"text/plain":"*/*");
+        if(export)i.putExtra(Intent.EXTRA_TITLE,"S-Tool-config-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date())+".txt");
+        try{startActivityForResult(i,export?BACKUP_EXPORT:BACKUP_IMPORT);}
+        catch(Exception ex){Toast.makeText(this,"无法打开系统文件选择器",Toast.LENGTH_LONG).show();}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent intent){
+        super.onActivityResult(request,result,intent);
+        if(request!=BACKUP_EXPORT&&request!=BACKUP_IMPORT)return;
+        if(result!=RESULT_OK||intent==null||intent.getData()==null||backupBusy)return;
+        final android.net.Uri uri=intent.getData();
+        if(!"content".equals(uri.getScheme())){Toast.makeText(this,"仅支持系统文档 URI",Toast.LENGTH_LONG).show();return;}
+        backupBusy=true;final boolean export=request==BACKUP_EXPORT;
+        final Map<String,?> current=preferences.getAll();
+        new Thread(()->{
+            Map<String,Boolean> imported=null;String error=null;int count=0;
+            try{
+                if(export){
+                    Map<String,Boolean> settings=ConfigBackupPolicy.snapshot(current);byte[] bytes=ConfigBackupPolicy.encode(settings);
+                    try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                        if(out==null)throw new java.io.IOException("无法打开文件");out.write(bytes);out.flush();
+                    }
+                    count=settings.size();
+                }else{
+                    try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+                        if(in==null)throw new java.io.IOException("无法打开文件");
+                        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;
+                        while((n=in.read(buffer))!=-1){if(n==0||out.size()+n>ConfigBackupPolicy.MAX_BYTES)throw new java.io.IOException("文件读取异常或过大");out.write(buffer,0,n);}
+                        imported=ConfigBackupPolicy.decode(out.toByteArray());
+                    }
+                }
+            }catch(Exception ex){error=ex instanceof IllegalArgumentException?ex.getMessage():"文件读写失败";}
+            final Map<String,Boolean> restored=imported;final String failure=error;final int saved=count;
+            runOnUiThread(()->{
+                backupBusy=false;if(isFinishing()||isDestroyed())return;
+                if(failure!=null){Toast.makeText(this,failure,Toast.LENGTH_LONG).show();return;}
+                if(export)Toast.makeText(this,"已导出 "+saved+" 项功能配置",Toast.LENGTH_LONG).show();
+                else previewConfigRestore(restored);
+            });
+        },"S-Tool-ConfigBackup").start();
+    }
+    private void previewConfigRestore(Map<String,Boolean> imported){
+        Map<String,Boolean> changes=ConfigBackupPolicy.changes(preferences.getAll(),imported);
+        if(changes.isEmpty()){Toast.makeText(this,"备份与当前配置一致，无需恢复",Toast.LENGTH_LONG).show();return;}
+        int enabled=0;for(boolean value:changes.values())if(value)enabled++;
+        StringBuilder message=new StringBuilder("文件包含 ").append(imported.size()).append(" 项，实际变更 ").append(changes.size()).append(" 项（开启 ").append(enabled).append("，关闭 ").append(changes.size()-enabled).append("）。\n全局/专项开关变更 ").append(ConfigBackupPolicy.globalChanges(changes)).append(" 项；逐应用变更涉及 ").append(ConfigBackupPolicy.affectedPackages(changes).size()).append(" 个包。\n\n");
+        int shown=0;for(Map.Entry<String,Boolean> item:changes.entrySet()){
+            if(shown++>=12){message.append("其余 ").append(changes.size()-12).append(" 项变更未展开。\n");break;}
+            message.append(item.getKey()).append(item.getValue()?"：开启":"：关闭").append('\n');
+        }
+        message.append("\n合并恢复：未包含的配置保留。全局开关可能影响其他应用；不会申请或移除 Scope、修改断网、短信内容、统计或迁移标记。请重启目标 APP。");
+        new AlertDialog.Builder(this).setTitle("确认恢复功能配置？").setMessage(message.toString()).setNegativeButton("取消",null).setPositiveButton("确认恢复",(d,w)->{
+            if(!crossProcessAvailable)return;
+            if(!changes.equals(ConfigBackupPolicy.changes(preferences.getAll(),imported))){previewConfigRestore(imported);return;}
+            SharedPreferences.Editor edit=preferences.edit();
+            for(Map.Entry<String,Boolean> item:changes.entrySet())edit.putBoolean(item.getKey(),item.getValue());
+            boolean ok=edit.putLong(FeaturePrefs.KEY_LAST_CHANGED_AT,System.currentTimeMillis()).commit();
+            refreshSummary();refreshUniversalMenuStatuses();refreshSmsNotificationStatus();
+            Toast.makeText(this,ok?"配置已恢复，请核对 Scope 并重启目标应用":"保存失败，请核对当前配置",Toast.LENGTH_LONG).show();
+        }).show();
     }
     private void reloadInstalledApps(){
         try{installedApps.clear();appLabels.clear();for(ApplicationInfo info:getPackageManager().getInstalledApplications(0)){String pkg=info.packageName;if(pkg==null||pkg.equals(getPackageName())||pkg.equals("android")||pkg.equals("com.android.systemui")||pkg.equals("com.android.settings"))continue;installedApps.add(info);CharSequence l=info.loadLabel(getPackageManager());appLabels.put(pkg,l==null?pkg:l.toString());}}catch(Throwable ignored){}

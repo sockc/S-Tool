@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1660
-        versionName "1.6.6"
+        versionCode 1670
+        versionName "1.6.7"
     }
 
     buildTypes {
@@ -117,6 +117,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/AdLaunchDiagnosticPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/ExpressAdIdentity.java'),
             file('src/main/java/com/sockc/unicomhook/AdStatsRetention.java'),
+            file('src/main/java/com/sockc/unicomhook/ConfigBackupPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
@@ -273,3 +274,10 @@ def expressAdStorageVerify = tasks.register('verifyExpressAdStoragePolicy', Java
     mainClass.set('com.sockc.unicomhook.ExpressAdStoragePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn expressAdStorageVerify }
+
+def configBackupVerify = tasks.register('verifyConfigBackupPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.ConfigBackupPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn configBackupVerify }
