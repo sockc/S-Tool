@@ -16,7 +16,7 @@ final class AdRuntimeStats {
     private static String packageName;
     private static Handler worker;
     private static boolean scheduled;
-    private static final Map<String,Integer> pending = new HashMap<>();
+    private static final Map<String,Integer> pending = new java.util.LinkedHashMap<>();
     static synchronized void initialize(Context c,String pkg) {
         if(c==null||pkg==null||!pkg.equals(c.getPackageName()))return;
         // One package owns this process-local queue for its entire lifetime.
@@ -51,7 +51,7 @@ final class AdRuntimeStats {
     private static void flush() {
         Map<String,Integer> copy;Context c;String pkg;
         synchronized(AdRuntimeStats.class) {
-            copy=new HashMap<>(pending);pending.clear();scheduled=false;c=context;pkg=packageName;
+            copy=new java.util.LinkedHashMap<>(pending);pending.clear();scheduled=false;c=context;pkg=packageName;
         }
         if(c==null||pkg==null)return;
         for(java.util.List<AdEventBatch.Row> rows:AdEventBatch.chunks(copy))try{
@@ -121,7 +121,9 @@ final class AdRuntimeStats {
                 +(shown+reward+hidden+fallback+clicked>0?" · 展示 "+shown+" · 奖励回调 "+reward+" · 退出 "+hidden+" · 广告点击 "+clicked+" · 回退 "+fallback:"");
     }
     static String summary(Context c,String pkg,String f) {
-        AdStatsSnapshot snapshot=snapshot(c);
+        return summary(snapshot(c),pkg,f);
+    }
+    static String summary(AdStatsSnapshot snapshot,String pkg,String f){
         String compat=snapshot.compat(pkg,f);
         return ("compatible".equals(compat)?"今日匹配接口":"unsupported".equals(compat)?"今日接口不兼容":snapshot.historicalCompat(pkg,f)?"历史有接口记录 · 今日待检测":"待检测")
                 +" · 今日请求 "+snapshot.count(pkg,f,"requested")+" · 确认控件消失 "+snapshot.count(pkg,f,"confirmed")

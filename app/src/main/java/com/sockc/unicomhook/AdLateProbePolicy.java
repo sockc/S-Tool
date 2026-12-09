@@ -14,5 +14,6 @@ final class AdLateProbePolicy {
         last=now;attempts++;return true;
     }
     synchronized boolean mark(String sdk){return AdSdkDetector.known(sdk)&&known.add(sdk);}
+    synchronized boolean seen(String sdk){return known.contains(sdk);}
     synchronized int attempts(){return attempts;}
 }

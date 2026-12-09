@@ -233,3 +233,10 @@ def adProtectionVerify = tasks.register('verifyAdProtectionPolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.AdProtectionPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adProtectionVerify }
+
+def adRuntimeEfficiencyVerify = tasks.register('verifyAdRuntimeEfficiency', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.AdRuntimeEfficiencyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adRuntimeEfficiencyVerify }

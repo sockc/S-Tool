@@ -54,6 +54,7 @@ public final class RewardedAdEngine implements HookModule {
     private static volatile WeakReference<Activity> currentActivity=new WeakReference<>(null);
     static boolean ordinaryProtected(){
         if(!guardEnabled)return false;
+        if(lateSdkPresent)return true;
         long t=now();Activity a=currentActivity.get();
         boolean observed=SESSION.active(t)||MaxRewardObserver.SESSION.active(t)||PangleRewardObserver.SESSION.active(t)||DomesticRewardObserver.GDT.active(t)||DomesticRewardObserver.KS.active(t);
         boolean google=a!=null&&RewardedClosePolicy.googleAdWindow(a.getClass().getName());
@@ -97,7 +98,7 @@ public final class RewardedAdEngine implements HookModule {
     }
     private void probeLate(){
         if(!lateProbe.due(now()))return;
-        for(String[] sdk:AdSdkDetector.SDK)if(AdSdkDetector.detected(loader,sdk)&&lateProbe.mark(sdk[0])){
+        for(String[] sdk:AdSdkDetector.SDK)if(!lateProbe.seen(sdk[0])&&AdSdkDetector.detected(loader,sdk)&&lateProbe.mark(sdk[0])){
             // Newly visible SDKs were not part of the original adapter setup.
             // Observe their presence only; disable automated full-screen operations.
             lateSdkPresent=true;
@@ -198,7 +199,7 @@ public final class RewardedAdEngine implements HookModule {
             @Override protected void afterHookedMethod(MethodHookParam p){
                 if(p.hasThrowable())return;
                 Activity a=(Activity)p.thisObject;foreground=new WeakReference<>(a);currentActivity=new WeakReference<>(a);
-                if(diagnostic||closeEnabled||ordinaryEnabled||navEnabled||nativeEnabled)probeLate();
+                probeLate();
                 if(RewardedClosePolicy.googleAdWindow(a.getClass().getName())){
                     long t=SESSION.current(now());if(t!=0&&SESSION.bindWindow(t,a,now())){windowToken=t;if(SESSION.hasReward(t,now()))main.post(()->schedule(t));}
                 }

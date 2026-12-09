@@ -21,7 +21,10 @@ final class AdEventBatch {
     static void add(Map<String,Integer> pending,String feature,String event,int n){
         if(n<=0)return;String key=feature+"|"+event;
         if(!pending.containsKey(key)&&pending.size()>=MAX_PENDING)return;
-        pending.put(key,(int)Math.min(MAX_COUNT,(long)pending.getOrDefault(key,0)+n));
+        int sum=(int)Math.min(MAX_COUNT,(long)pending.getOrDefault(key,0)+n);
+        // LinkedHashMap order reflects the last observation, so conflicting
+        // compatible/unsupported events retain their chronological meaning.
+        pending.remove(key);pending.put(key,sum);
     }
     static List<List<Row>> chunks(Map<String,Integer> source){
         List<List<Row>> out=new ArrayList<>();List<Row> rows=new ArrayList<>();
