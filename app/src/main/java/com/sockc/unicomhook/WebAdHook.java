@@ -20,13 +20,16 @@ public final class WebAdHook implements HookModule {
     private final WeakIdentityRegistry<Page> pages=new WeakIdentityRegistry<>(128);
     private final Set<Method> methods=new HashSet<>();
     private static boolean installed;
+    private ClassLoader loader;
+    private AdLateProbePolicy lateProbe;
+    private volatile boolean sdkFound;
     private static final class Page{
         volatile String url;
         volatile WeakReference<Object> client=new WeakReference<>(null);
         volatile boolean ready;
     }
     @Override public synchronized void handleLoadPackage(LoadPackageParam p){
-        if(installed)return;installed=true;
+        if(installed)return;installed=true;loader=p.classLoader;lateProbe=new AdLateProbePolicy(android.os.SystemClock.elapsedRealtime());
         if(Build.VERSION.SDK_INT<24||"com.airvoy.airvoy".equals(p.packageName)){emit("unsupported");return;}
         for(String[] sdk:AdSdkDetector.SDK)if(AdSdkDetector.detected(p.classLoader,sdk)){emit("unsupported");return;}
         try{
@@ -47,6 +50,10 @@ public final class WebAdHook implements HookModule {
         try{m.setAccessible(true);XposedBridge.hookMethod(m,cb);methods.add(m);return true;}catch(Throwable ignored){return false;}
     }
     private void register(WebView view,Object client)throws Exception{
+        if(sdkFound)return;
+        if(lateProbe.due(android.os.SystemClock.elapsedRealtime()))for(String[] sdk:AdSdkDetector.SDK)if(AdSdkDetector.detected(loader,sdk)){
+            sdkFound=true;emit("unsupported");return;
+        }
         Page page=pages.get(view);
         if(page==null){page=new Page();if(!pages.add(view,page))return;}
         page.ready=false;page.url=null;page.client=new WeakReference<>(client);
@@ -64,7 +71,7 @@ public final class WebAdHook implements HookModule {
         });
         boolean request=hook(c.getMethod("shouldInterceptRequest",WebView.class,WebResourceRequest.class),new XC_MethodHook(){
             @Override protected void afterHookedMethod(MethodHookParam x){
-                if(x.hasThrowable()||x.getResult()!=null)return; // original app response has priority
+                if(sdkFound||x.hasThrowable()||x.getResult()!=null)return; // original app response has priority
                 try{
                     Page state=pages.get(x.args[0]);if(state==null||!state.ready||state.client.get()!=x.thisObject)return;
                     if(!(x.args[1] instanceof WebResourceRequest))return;
@@ -78,7 +85,7 @@ public final class WebAdHook implements HookModule {
                     if(!WebAdPolicy.scriptDestination(destination))return;
                     String page=state.url;
                     if(!WebAdPolicy.eligible(req.getUrl().toString(),req.getMethod(),req.isForMainFrame(),req.isRedirect(),req.hasGesture(),page,ref,false,RewardedAdEngine.ordinaryProtected()))return;
-                    if(!state.ready||state.url!=page||state.client.get()!=x.thisObject)return;
+                    if(sdkFound||!state.ready||state.url!=page||state.client.get()!=x.thisObject)return;
                     // No request is sent to the ad script endpoint by this WebView.
                     x.setResult(new WebResourceResponse("application/javascript","UTF-8",204,"No Content",
                             Collections.singletonMap("Cache-Control","no-store"),new ByteArrayInputStream(new byte[0])));

@@ -16,14 +16,17 @@ final class AdRuntimeStats {
     private static String packageName;
     private static Handler worker;
     private static boolean scheduled;
-    private static final Map<String,Integer> pending = new HashMap<>();
+    private static final Map<String,Integer> pending = new java.util.LinkedHashMap<>();
     static synchronized void initialize(Context c,String pkg) {
-        if(c!=null) { context=c.getApplicationContext(); if(context==null) context=c; packageName=pkg; }
+        if(c==null||pkg==null||!pkg.equals(c.getPackageName()))return;
+        // One package owns this process-local queue for its entire lifetime.
+        if(packageName!=null&&!packageName.equals(pkg))return;
+        context=c.getApplicationContext();if(context==null)context=c;packageName=pkg;
     }
     static boolean allowed(String pkg,String feature,String event) {
         if(pkg==null || feature==null || event==null) return false;
         if(feature.startsWith("sdk."))return AdSdkDetector.known(feature.substring(4))&&("detected".equals(event)||"installed".equals(event)
-                ||"shown".equals(event)||"reward_event".equals(event)||"hidden".equals(event)||"adapter_fallback".equals(event)||"ad_clicked".equals(event));
+                ||"shown".equals(event)||"reward_event".equals(event)||"hidden".equals(event)||"adapter_fallback".equals(event)||"ad_clicked".equals(event)||"late_detected".equals(event));
         if("reward_event".equals(event))return FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(feature);
         if("store_blocked".equals(event)||"apk_blocked".equals(event))return FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(feature);
         if(!("confirmed".equals(event)||"requested".equals(event)||"filtered".equals(event)
@@ -39,8 +42,7 @@ final class AdRuntimeStats {
     }
     static synchronized void emit(String feature,String event,int count) {
         if(context==null||!allowed(packageName,feature,event)||count<=0) return;
-        String key=feature+"|"+event;
-        pending.put(key,Math.min(10000,pending.getOrDefault(key,0)+Math.min(count,10000)));
+        AdEventBatch.add(pending,feature,event,count);
         try {
             if(worker==null) { HandlerThread t=new HandlerThread("S-Tool-AdStats"); t.start(); worker=new Handler(t.getLooper()); }
             if(!scheduled) { scheduled=worker.postDelayed(AdRuntimeStats::flush,250); }
@@ -49,22 +51,32 @@ final class AdRuntimeStats {
     private static void flush() {
         Map<String,Integer> copy;Context c;String pkg;
         synchronized(AdRuntimeStats.class) {
-            copy=new HashMap<>(pending);pending.clear();scheduled=false;c=context;pkg=packageName;
+            copy=new java.util.LinkedHashMap<>(pending);pending.clear();scheduled=false;c=context;pkg=packageName;
         }
-        for(Map.Entry<String,Integer> e:copy.entrySet()) try {
-            String[] k=e.getKey().split("\\|",2);
+        if(c==null||pkg==null)return;
+        for(java.util.List<AdEventBatch.Row> rows:AdEventBatch.chunks(copy))try{
+            int size=rows.size();String[] features=new String[size],events=new String[size];int[] counts=new int[size];
+            for(int i=0;i<size;i++){AdEventBatch.Row r=rows.get(i);features[i]=r.feature;events[i]=r.event;counts[i]=r.count;}
             Bundle b=new Bundle();b.putString(ConfigProvider.KEY_PACKAGE_NAME,pkg);
-            b.putString(ConfigProvider.KEY_FEATURE_ID,k[0]);b.putString("event",k[1]);b.putInt("count",e.getValue());
-            c.getContentResolver().call(ConfigProvider.CONTENT_URI,ConfigProvider.METHOD_AD_EVENT,null,b);
+            b.putStringArray("features",features);b.putStringArray("events",events);b.putIntArray("counts",counts);
+            // Do not retry an uncertain IPC outcome (it may already have committed).
+            c.getContentResolver().call(ConfigProvider.CONTENT_URI,ConfigProvider.METHOD_AD_BATCH,null,b);
         }catch(Throwable ignored){}
     }
     private static int day(){Calendar c=Calendar.getInstance();return c.get(Calendar.YEAR)*1000+c.get(Calendar.DAY_OF_YEAR);}
     static synchronized void record(Context c,String pkg,String f,String e,int n) {
+        recordBatch(c,pkg,java.util.Collections.singletonList(new AdEventBatch.Row(f,e,n)));
+    }
+    static synchronized void recordBatch(Context c,String pkg,java.util.List<AdEventBatch.Row> rows){
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
-        String k=pkg+"."+f+"."+e;int day=day();
-        int old=p.getInt(k+".day",0)==day?p.getInt(k,0):0;
-        SharedPreferences.Editor editor=p.edit().putInt(k+".day",day).putInt(k,(int)Math.min(Integer.MAX_VALUE,(long)old+n));
-        if("compatible".equals(e)||"unsupported".equals(e)) editor.putString(pkg+"."+f+".compat",e).putInt(pkg+"."+f+".compat.day",day);
+        int day=day();SharedPreferences.Editor editor=p.edit();
+        for(AdEventBatch.Row r:rows){
+            String k=pkg+"."+r.feature+"."+r.event;
+            int old=p.getInt(k+".day",0)==day?p.getInt(k,0):0;
+            editor.putInt(k+".day",day).putInt(k,AdEventBatch.sum(old,r.count));
+            if("compatible".equals(r.event)||"unsupported".equals(r.event))
+                editor.putString(pkg+"."+r.feature+".compat",r.event).putInt(pkg+"."+r.feature+".compat.day",day);
+        }
         editor.apply();
     }
     static AdStatsSnapshot snapshot(Context c){return new AdStatsSnapshot(c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getAll(),day());}
@@ -109,10 +121,12 @@ final class AdRuntimeStats {
                 +(shown+reward+hidden+fallback+clicked>0?" · 展示 "+shown+" · 奖励回调 "+reward+" · 退出 "+hidden+" · 广告点击 "+clicked+" · 回退 "+fallback:"");
     }
     static String summary(Context c,String pkg,String f) {
-        AdStatsSnapshot snapshot=snapshot(c);
+        return summary(snapshot(c),pkg,f);
+    }
+    static String summary(AdStatsSnapshot snapshot,String pkg,String f){
         String compat=snapshot.compat(pkg,f);
         return ("compatible".equals(compat)?"今日匹配接口":"unsupported".equals(compat)?"今日接口不兼容":snapshot.historicalCompat(pkg,f)?"历史有接口记录 · 今日待检测":"待检测")
-                +" · 今日请求 "+count(c,pkg,f,"requested")+" · 确认控件消失 "+count(c,pkg,f,"confirmed")
-                +(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(f)?" · 脚本过滤 ":" · 列表移除 ")+count(c,pkg,f,"filtered")+" · 回退 "+count(c,pkg,f,"fallback");
+                +" · 今日请求 "+snapshot.count(pkg,f,"requested")+" · 确认控件消失 "+snapshot.count(pkg,f,"confirmed")
+                +(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(f)?" · 脚本过滤 ":" · 列表移除 ")+snapshot.count(pkg,f,"filtered")+" · 回退 "+snapshot.count(pkg,f,"fallback");
     }
 }

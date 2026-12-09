@@ -27,7 +27,7 @@ final class AdStatsSnapshot {
             int sep=tail.indexOf('.');
             if(sep<=0||!AppConfigPolicy.validPackage(pkg)||!AdSdkDetector.known(tail.substring(0,sep)))continue;
             String event=tail.substring(sep+1);
-            if(!Arrays.asList("detected","installed","shown","reward_event","hidden","adapter_fallback","ad_clicked").contains(event))continue;
+            if(!Arrays.asList("detected","installed","shown","reward_event","hidden","adapter_fallback","ad_clicked","late_detected").contains(event))continue;
             if(count(pkg,"sdk."+tail.substring(0,sep),event)>0)result.add(pkg);
         }
         return Collections.unmodifiableSet(result);
@@ -49,7 +49,7 @@ final class AdStatsSnapshot {
         String f="sdk."+sdk;
         int detected=count(pkg,f,"detected"),installed=count(pkg,f,"installed"),shown=count(pkg,f,"shown"),reward=count(pkg,f,"reward_event"),hidden=count(pkg,f,"hidden"),clicked=count(pkg,f,"ad_clicked"),fallback=count(pkg,f,"adapter_fallback");
         if("admob".equals(sdk))reward=count(pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,"reward_event");
-        return (installed>0?"今日匹配具体接口":detected>0?"今日检测到 SDK 类":"今日未检测")
+        return (count(pkg,f,"late_detected")>0?"延迟检测到 SDK · 重启后重新匹配":installed>0?"今日匹配具体接口":detected>0?"今日检测到 SDK 类":"今日未检测")
             +" · 展示 "+shown+" · 奖励回调 "+reward+" · 退出 "+hidden+" · 点击 "+clicked+" · 回退 "+fallback;
     }
 }

@@ -51,6 +51,7 @@ public final class ConfigProvider extends ContentProvider {
 
     public static final int PROTOCOL_VERSION = 10;
     static final String METHOD_AD_EVENT = "ad_event";
+    static final String METHOD_AD_BATCH = "ad_batch";
 
     @Override
     public boolean onCreate() {
@@ -89,6 +90,23 @@ public final class ConfigProvider extends ContentProvider {
             return SmsSenderOverrides.snapshot(prefs);
         }
 
+        if (METHOD_AD_BATCH.equals(method)) {
+            Bundle result=new Bundle();Context c=getContext();
+            if(c==null||extras==null)return result;
+            try{
+                String pkg=extras.getString(KEY_PACKAGE_NAME);
+                if(!callerOwnsPackage(c,pkg))return result;
+                String[] features=extras.getStringArray("features"),events=extras.getStringArray("events");
+                int[] counts=extras.getIntArray("counts");
+                if(features==null||events==null||counts==null||features.length!=events.length||features.length!=counts.length
+                        ||features.length==0||features.length>AdEventBatch.MAX_ROWS)return result;
+                java.util.List<AdEventBatch.Row> rows=new java.util.ArrayList<>();
+                for(int i=0;i<features.length;i++)rows.add(new AdEventBatch.Row(features[i],events[i],counts[i]));
+                if(!AdEventBatch.valid(rows,(f,e)->AdRuntimeStats.allowed(pkg,f,e)))return result;
+                AdRuntimeStats.recordBatch(c,pkg,rows);result.putBoolean(KEY_RECORDED,true);
+            }catch(Throwable ignored){}
+            return result;
+        }
         if (METHOD_AD_EVENT.equals(method)) {
             Bundle result = new Bundle();
             Context c = getContext();

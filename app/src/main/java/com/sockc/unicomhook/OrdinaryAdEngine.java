@@ -73,7 +73,7 @@ final class OrdinaryAdEngine {
         }catch(Throwable ignored){return false;}
     }
     boolean navigationAllowed(Activity a){
-        return navigationGuard&&ready&&a!=null&&foreground.get()==a&&a.hasWindowFocus()&&!a.isFinishing()&&!a.isDestroyed()
+        return navigationGuard&&ready&&!RewardedAdEngine.lateSdkPresent()&&a!=null&&foreground.get()==a&&a.hasWindowFocus()&&!a.isFinishing()&&!a.isDestroyed()
                 &&RewardedClosePolicy.googleAdWindow(a.getClass().getName())&&!RewardedAdEngine.ordinaryProtected()
                 &&SESSION.navigationAllowed(a,now());
     }
@@ -179,7 +179,7 @@ final class OrdinaryAdEngine {
     }
     private void attempt(long t,Activity a){
         try{
-            if(a==null||foreground.get()!=a||!a.hasWindowFocus()||a.isFinishing()||a.isDestroyed()||RewardedAdEngine.ordinaryProtected()||!SESSION.eligible(t,a,now()))return;
+            if(RewardedAdEngine.lateSdkPresent()||a==null||foreground.get()!=a||!a.hasWindowFocus()||a.isFinishing()||a.isDestroyed()||RewardedAdEngine.ordinaryProtected()||!SESSION.eligible(t,a,now()))return;
             android.view.accessibility.AccessibilityManager am=(android.view.accessibility.AccessibilityManager)a.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
             if(am==null||am.isEnabled()){SESSION.userInput(a,now());return;}
             View root=a.getWindow().getDecorView();if(root==null||!root.isShown())return;
