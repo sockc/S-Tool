@@ -118,7 +118,7 @@ public final class AppConfigActivity extends Activity {
             }
             if(selected&&!global){Button enable=button("启用全局并应用本项");enable.setEnabled(bridge);enable.setOnClickListener(v->confirmGlobal(cap));add(c,enable,0);}
         }
-        if(tools){
+        if(tools&&!OrdinaryAdPreset.capabilities(pkg).isEmpty()){
             Button detail=button("普通广告运行详情");
             detail.setOnClickListener(v->showOrdinaryDiagnostics());add(c,detail,6);
         }
@@ -148,9 +148,9 @@ public final class AppConfigActivity extends Activity {
             add(c,switchRow(FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)+(!global?" · 全局关闭":""),selected,bridge,on->changeUniversal(cap,on)),4);
             if(selected&&!global){Button enable=button("启用全局并应用本项");enable.setEnabled(bridge);enable.setOnClickListener(v->confirmGlobal(cap));add(c,enable,0);}
         }
-        add(c,text("今日真实奖励回调 "+AdRuntimeStats.count(this,pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,"reward_event")+" 次",13,TEXT,true),8);
-        add(c,text(AdRuntimeStats.summary(this,pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE),12,GRAY,false),4);
         AdStatsSnapshot statusSnapshot=AdRuntimeStats.snapshot(this);
+        add(c,text("今日 AdMob 奖励回调 "+statusSnapshot.count(pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,"reward_event")+" 次",13,TEXT,true),8);
+        add(c,text(AdRuntimeStats.summary(statusSnapshot,pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE),12,GRAY,false),4);
         int observed=statusSnapshot.sdkObserved(pkg);
         int matched=0,unsupported=0,processed=0;
         for(String cap:OrdinaryAdPreset.capabilities(pkg)){

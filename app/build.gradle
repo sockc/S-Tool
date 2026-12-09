@@ -257,3 +257,10 @@ def adScanBudgetVerify = tasks.register('verifyAdScanBudget', JavaExec) {
     mainClass.set('com.sockc.unicomhook.AdScanBudgetTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adScanBudgetVerify }
+
+def adLaunchDiagnosticVerify = tasks.register('verifyAdLaunchDiagnosticPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.AdLaunchDiagnosticPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adLaunchDiagnosticVerify }
