@@ -199,10 +199,10 @@ public final class SMainHook
                                 return;
                             }
 
-                            dispatched[0] = true;
-
                             Context context =
                                     (Context) param.args[0];
+                            if(context==null||!lpparam.packageName.equals(context.getPackageName()))return;
+                            dispatched[0] = true;
 
                             XposedBridge.log(
                                     TAG

@@ -40,7 +40,11 @@ public final class RewardedAdEngine implements HookModule {
     private boolean protectionOnly;
     private boolean lifecycleReady;
     private long scheduledToken;
-    private boolean maxPresent,panglePresent,gdtPresent,ksPresent,mixedSdkPresent;
+    private boolean maxPresent,panglePresent,gdtPresent,ksPresent;
+    private volatile boolean mixedSdkPresent;
+    private static volatile boolean lateSdkPresent;
+    private final AdLateProbePolicy lateProbe=new AdLateProbePolicy(now());
+    static boolean lateSdkPresent(){return lateSdkPresent;}
     private volatile WeakReference<Activity> foreground=new WeakReference<>(null);
     private volatile long windowToken;
     private boolean closeEnabled,bannerEnabled,diagnostic,ordinaryEnabled,navEnabled,nativeEnabled;
@@ -70,7 +74,7 @@ public final class RewardedAdEngine implements HookModule {
         guardEnabled=closeEnabled||bannerEnabled||diagnostic||ordinaryEnabled||navEnabled||nativeEnabled||protectionOnly;
         if(!guardEnabled)return;
         for(String[] sdk:AdSdkDetector.SDK){
-            if(AdSdkDetector.detected(loader,sdk)){AdRuntimeStats.emit("sdk."+sdk[0],"detected",1);if("max".equals(sdk[0]))maxPresent=true;if("pangle".equals(sdk[0]))panglePresent=true;if("gdt".equals(sdk[0]))gdtPresent=true;if("ks".equals(sdk[0]))ksPresent=true;if(!"admob".equals(sdk[0]))mixedSdkPresent=true;}
+            if(AdSdkDetector.detected(loader,sdk)){lateProbe.mark(sdk[0]);AdRuntimeStats.emit("sdk."+sdk[0],"detected",1);if("max".equals(sdk[0]))maxPresent=true;if("pangle".equals(sdk[0]))panglePresent=true;if("gdt".equals(sdk[0]))gdtPresent=true;if("ks".equals(sdk[0]))ksPresent=true;if(!"admob".equals(sdk[0]))mixedSdkPresent=true;}
         }
         if(maxPresent&&!new MaxRewardObserver(loader).install())AdRuntimeStats.emit("sdk.max","adapter_fallback",1);
         if(panglePresent&&!new PangleRewardObserver(loader).install())AdRuntimeStats.emit("sdk.pangle","adapter_fallback",1);
@@ -89,6 +93,15 @@ public final class RewardedAdEngine implements HookModule {
         if((ordinaryEnabled||navEnabled)&&!new OrdinaryAdEngine(loader,ordinaryEnabled,navEnabled).install()){
             if(ordinaryEnabled)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN,"unsupported",1);
             if(navEnabled)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,"unsupported",1);
+        }
+    }
+    private void probeLate(){
+        if(!lateProbe.due(now()))return;
+        for(String[] sdk:AdSdkDetector.SDK)if(AdSdkDetector.detected(loader,sdk)&&lateProbe.mark(sdk[0])){
+            // Newly visible SDKs were not part of the original adapter setup.
+            // Observe their presence only; disable automated full-screen operations.
+            lateSdkPresent=true;
+            AdRuntimeStats.emit("sdk."+sdk[0],"detected",1);AdRuntimeStats.emit("sdk."+sdk[0],"late_detected",1);
         }
     }
     private void fallback(){AdRuntimeStats.emit(REWARD,"fallback",1);}
@@ -185,6 +198,7 @@ public final class RewardedAdEngine implements HookModule {
             @Override protected void afterHookedMethod(MethodHookParam p){
                 if(p.hasThrowable())return;
                 Activity a=(Activity)p.thisObject;foreground=new WeakReference<>(a);currentActivity=new WeakReference<>(a);
+                if(diagnostic||closeEnabled||ordinaryEnabled||navEnabled||nativeEnabled)probeLate();
                 if(RewardedClosePolicy.googleAdWindow(a.getClass().getName())){
                     long t=SESSION.current(now());if(t!=0&&SESSION.bindWindow(t,a,now())){windowToken=t;if(SESSION.hasReward(t,now()))main.post(()->schedule(t));}
                 }
@@ -214,7 +228,7 @@ public final class RewardedAdEngine implements HookModule {
     }
     private void cancelRewardScan(){if(rewardScan!=null){main.removeCallbacks(rewardScan);rewardScan=null;}}
     private void schedule(long token){
-        if(!closeEnabled||!lifecycleReady||mixedSdkPresent||token!=windowToken||scheduledToken==token)return;
+        if(!closeEnabled||!lifecycleReady||lateSdkPresent||mixedSdkPresent||token!=windowToken||scheduledToken==token)return;
         Activity a=foreground.get();if(a==null||!RewardedClosePolicy.googleAdWindow(a.getClass().getName()))return;
         cancelRewardScan();scheduledToken=token;
         WeakReference<Activity> ref=new WeakReference<>(a);long[] times={250,750,1500,3000,5000,8000};
@@ -232,7 +246,7 @@ public final class RewardedAdEngine implements HookModule {
     }
     private void attempt(long token,Activity a){
         try{
-            if(OrdinaryAdEngine.active()||mixedSdkPresent||MaxRewardObserver.SESSION.active(now())||PangleRewardObserver.SESSION.active(now())||a==null||foreground.get()!=a||!a.hasWindowFocus()||a.isFinishing()||a.isDestroyed()||!SESSION.canClose(token,a,now()))return;
+            if(OrdinaryAdEngine.active()||lateSdkPresent||mixedSdkPresent||MaxRewardObserver.SESSION.active(now())||PangleRewardObserver.SESSION.active(now())||a==null||foreground.get()!=a||!a.hasWindowFocus()||a.isFinishing()||a.isDestroyed()||!SESSION.canClose(token,a,now()))return;
             android.view.accessibility.AccessibilityManager am=(android.view.accessibility.AccessibilityManager)a.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
             if(am==null||am.isEnabled()){SESSION.invalidate(token);return;}
             View root=a.getWindow().getDecorView();if(root==null||!root.isShown())return;
