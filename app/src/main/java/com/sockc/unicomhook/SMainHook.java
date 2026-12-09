@@ -262,6 +262,15 @@ public final class SMainHook
             Context context
     ) {
         AdRuntimeStats.initialize(context, lpparam.packageName);
+        // Single engine instance per process, before ordinary UI scanners.
+        if (!"com.airvoy.airvoy".equals(lpparam.packageName)
+                &&config.isEnabled(FeatureRegistry.UNIVERSAL_TOOLS)
+                &&(config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,lpparam.packageName)
+                ||config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_AD_BANNER,lpparam.packageName)
+                ||config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS,lpparam.packageName))) {
+            try { new RewardedAdEngine().handleLoadPackage(lpparam); }
+            catch(Throwable t){ XposedBridge.log(TAG+"Ad engine initialization failed: "+t.getClass().getSimpleName()); }
+        }
         for (HookEntry entry : entries) {
             if (!FeatureRegistry.appliesToPackage(
                     entry.featureId,

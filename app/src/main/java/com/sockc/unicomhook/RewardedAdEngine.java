@@ -1,0 +1,219 @@
+package com.sockc.unicomhook;
+
+import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.*;
+import com.sockc.unicomhook.compat.XC_MethodHook;
+import com.sockc.unicomhook.compat.XposedBridge;
+
+/**
+ * Experimental AdMob adapter: observe concrete SDK instances and real callbacks.
+ * No replacement of rewards, timers, SDK callbacks, intents or server requests.
+ */
+public final class RewardedAdEngine implements HookModule {
+    private static final String REWARD=FeatureRegistry.UNIVERSAL_REWARDED_CLOSE;
+    private static final String BANNER=FeatureRegistry.UNIVERSAL_AD_BANNER;
+    private static final RewardedAdSession SESSION=new RewardedAdSession();
+    private static boolean installed;
+    private static volatile boolean guardEnabled;
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final Set<Method> hooked=new HashSet<>();
+    // Identity, not equals(); bound memory. Reused listeners are ambiguous and
+    // deliberately not eligible for an automated close.
+    private final IdentityHashMap<Object,Long> listeners=new IdentityHashMap<>();
+    private final IdentityHashMap<Object,Boolean> loadListeners=new IdentityHashMap<>();
+    private volatile WeakReference<Activity> foreground=new WeakReference<>(null);
+    private volatile long windowToken;
+    private boolean closeEnabled,bannerEnabled,diagnostic;
+    private ClassLoader loader;
+    private static long now(){return SystemClock.elapsedRealtime();}
+    static boolean ordinaryProtected(){return guardEnabled&&SESSION.active(now());}
+    @Override public synchronized void handleLoadPackage(LoadPackageParam p){
+        if(installed)return;installed=true;loader=p.classLoader;
+        HookConfig c=HookConfig.load();
+        closeEnabled=c.isUniversalAppEnabled(REWARD,p.packageName);
+        bannerEnabled=c.isUniversalAppEnabled(BANNER,p.packageName);
+        diagnostic=c.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS,p.packageName);
+        guardEnabled=closeEnabled||bannerEnabled||diagnostic;
+        if(!guardEnabled)return;
+        for(String[] sdk:AdSdkDetector.SDK){
+            if(AdSdkDetector.detected(loader,sdk))AdRuntimeStats.emit("sdk."+sdk[0],"detected",1);
+        }
+        int load=0;
+        if(closeEnabled||bannerEnabled||diagnostic){
+            try{installActivityHooks();}catch(Throwable t){fallback();}
+            load+=installGoogleLoad("com.google.android.gms.ads.rewarded.RewardedAd");
+            load+=installGoogleLoad("com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd");
+        }
+        if(load>0)AdRuntimeStats.emit(REWARD,"compatible",1);
+        else AdRuntimeStats.emit(REWARD,"unsupported",1);
+        if(bannerEnabled)installBanner();
+    }
+    private void fallback(){AdRuntimeStats.emit(REWARD,"fallback",1);}
+    private synchronized boolean hook(Method method,XC_MethodHook callback){
+        if(method==null||Modifier.isAbstract(method.getModifiers())||Modifier.isNative(method.getModifiers()))return false;
+        if(hooked.contains(method))return true;
+        if(hooked.size()>=256)return false;
+        try{method.setAccessible(true);XposedBridge.hookMethod(method,callback);hooked.add(method);return true;}
+        catch(Throwable e){return false;}
+    }
+    private Method method(Class<?> c,String name,Class<?>... parameters){
+        try{return c.getMethod(name,parameters);}catch(Throwable t){return null;}
+    }
+    private int installGoogleLoad(String name){
+        Class<?> ad=AdSdkDetector.find(loader,name);
+        if(ad==null)return 0;
+        int n=0;
+        for(Method m:ad.getDeclaredMethods()){
+            Class<?>[] types=m.getParameterTypes();
+            if(!"load".equals(m.getName())||!Modifier.isStatic(m.getModifiers())||types.length<2)continue;
+            Class<?> callbackType=types[types.length-1];
+            if(!callbackType.getName().startsWith("com.google.android.gms.ads.")||!callbackType.getSimpleName().endsWith("LoadCallback"))continue;
+            if(hook(m,new XC_MethodHook(){
+                @Override protected void beforeHookedMethod(MethodHookParam p){
+                    try{Object callback=p.args[p.args.length-1];if(callback==null||!callbackType.isInstance(callback))return;
+                        observeLoaded(callback,ad);
+                    }catch(Throwable t){fallback();}
+                }
+            }))n++;
+        }
+        return n;
+    }
+    private synchronized void observeLoaded(Object callback,Class<?> ad){
+        if(loadListeners.size()>=256) {fallback();return;}
+        loadListeners.put(callback,true);
+        boolean ok=false;
+        for(Method m:callback.getClass().getMethods()){
+            if(!m.getName().equals("onAdLoaded")||m.getParameterCount()!=1||!ad.isAssignableFrom(m.getParameterTypes()[0]))continue;
+            ok|=hook(m,new XC_MethodHook(){
+                @Override protected void beforeHookedMethod(MethodHookParam p){
+                    try{
+                        synchronized(RewardedAdEngine.this){if(!loadListeners.containsKey(p.thisObject))return;}
+                        Object object=p.args[0];if(object!=null&&ad.isInstance(object))observeShow(object);
+                    }catch(Throwable t){fallback();}
+                }
+            });
+        }
+        if(!ok)fallback();
+    }
+    private void observeShow(Object ad){
+        Class<?> listenerType=AdSdkDetector.find(loader,"com.google.android.gms.ads.OnUserEarnedRewardListener");
+        if(listenerType==null){fallback();return;}
+        Method show=method(ad.getClass(),"show",Activity.class,listenerType);
+        boolean ok=hook(show,new XC_MethodHook(){
+            private final ThreadLocal<Long> token=new ThreadLocal<>();
+            @Override protected void beforeHookedMethod(MethodHookParam p){
+                try{
+                    Object listener=p.args[1];long t=SESSION.start(p.thisObject,listener,now());token.set(t);
+                    synchronized(RewardedAdEngine.this){
+                        if(listener==null||listeners.size()>=256||listeners.containsKey(listener)){SESSION.invalidate(t);fallback();return;}
+                        listeners.put(listener,t);
+                    }
+                    if(!observeReward(listener)){SESSION.invalidate(t);fallback();}
+                }catch(Throwable t){fallback();}
+            }
+            @Override protected void afterHookedMethod(MethodHookParam p){
+                Long t=token.get();token.remove();if(t!=null&&p.hasThrowable())SESSION.end(t);
+            }
+        });
+        if(ok)AdRuntimeStats.emit("sdk.admob","installed",1);else fallback();
+    }
+    private boolean observeReward(Object listener){
+        Class<?> item=AdSdkDetector.find(loader,"com.google.android.gms.ads.rewarded.RewardItem");
+        if(item==null)return false;
+        Method m=method(listener.getClass(),"onUserEarnedReward",item);
+        return hook(m,new XC_MethodHook(){
+            @Override protected void afterHookedMethod(MethodHookParam p){
+                if(p.hasThrowable()||p.args==null||p.args.length!=1||p.args[0]==null)return;
+                Long t;synchronized(RewardedAdEngine.this){t=listeners.get(p.thisObject);}
+                if(t==null||!SESSION.reward(t,p.thisObject,now()))return;
+                AdRuntimeStats.emit(REWARD,"reward_event",1);
+                if(closeEnabled)main.post(()->schedule(t));
+            }
+        });
+    }
+    private void installActivityHooks() throws Exception {
+        boolean resumed=hook(Activity.class.getDeclaredMethod("onResume"),new XC_MethodHook(){
+            @Override protected void afterHookedMethod(MethodHookParam p){
+                Activity a=(Activity)p.thisObject;foreground=new WeakReference<>(a);
+                if(RewardedClosePolicy.googleAdWindow(a.getClass().getName())){
+                    long t=SESSION.current(now());if(t!=0&&SESSION.bindWindow(t,a,now()))windowToken=t;
+                }
+            }
+        });
+        boolean destroyed=hook(Activity.class.getDeclaredMethod("onDestroy"),new XC_MethodHook(){
+            @Override protected void afterHookedMethod(MethodHookParam p){
+                Activity a=(Activity)p.thisObject;
+                if(SESSION.ownsWindow(windowToken,a,now()))SESSION.end(windowToken);
+                if(foreground.get()==a)foreground=new WeakReference<>(null);
+            }
+        });
+        if(!resumed||!destroyed)throw new IllegalStateException("Activity hook not installed");
+    }
+    private void schedule(long token){
+        if(!closeEnabled||token!=windowToken)return;
+        Activity a=foreground.get();if(a==null||!RewardedClosePolicy.googleAdWindow(a.getClass().getName()))return;
+        WeakReference<Activity> ref=new WeakReference<>(a);
+        for(long delay:new long[]{250,750,1500,3000,5000,8000})main.postDelayed(()->attempt(token,ref.get()),delay);
+    }
+    private void attempt(long token,Activity a){
+        try{
+            if(a==null||foreground.get()!=a||!a.hasWindowFocus()||a.isFinishing()||a.isDestroyed()||!SESSION.canClose(token,a,now()))return;
+            View root=a.getWindow().getDecorView();if(root==null||!root.isShown())return;
+            List<View> candidates=new ArrayList<>();int[] nodes={0};scan(root,candidates,nodes,0);
+            if(nodes[0]>420||candidates.size()!=1)return;
+            View target=candidates.get(0);if(!SESSION.claimClose(token,a,now()))return;
+            if(!NativeCloseGuard.rewardClose(target)){fallback();return;}
+            AdRuntimeStats.emit(REWARD,"requested",1);
+            WeakReference<View> click=new WeakReference<>(target);WeakReference<Activity> activity=new WeakReference<>(a);
+            main.postDelayed(()->{try{
+                Activity current=activity.get();View v=click.get();
+                if(current==null||current.isFinishing()||current.isDestroyed()||v==null||!v.isAttachedToWindow()||!v.isShown())
+                    AdRuntimeStats.emit(REWARD,"confirmed",1);
+                else fallback();
+            }catch(Throwable ignored){fallback();}},500);
+        }catch(Throwable t){fallback();}
+    }
+    private void scan(View v,List<View> found,int[] nodes,int depth){
+        if(++nodes[0]>420||depth>28||!v.isShown()||!v.isAttachedToWindow())return;
+        if(v.isClickable()&&v.isEnabled()&&v.getWidth()>0&&v.getHeight()>0&&!(v instanceof android.webkit.WebView)&&!(v instanceof android.widget.CompoundButton)){
+            float density=v.getResources().getDisplayMetrics().density;
+            if(v.getWidth()<=120*density&&v.getHeight()<=96*density){
+                String id="";try{if(v.getId()!=View.NO_ID)id=v.getResources().getResourceEntryName(v.getId());}catch(Throwable ignored){}
+                String label=v instanceof TextView?String.valueOf(((TextView)v).getText()):"";
+                String description=v.getContentDescription()==null?"":v.getContentDescription().toString();
+                if(RewardedClosePolicy.explicitClose(label,description,id))found.add(v);
+            }
+        }
+        if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount()&&nodes[0]<=420;i++)scan(g.getChildAt(i),found,nodes,depth+1);}
+    }
+    private void installBanner(){
+        Class<?> banner=AdSdkDetector.find(loader,"com.google.android.gms.ads.AdView");
+        Class<?> request=AdSdkDetector.find(loader,"com.google.android.gms.ads.AdRequest");
+        if(banner==null||request==null){AdRuntimeStats.emit(BANNER,"unsupported",1);return;}
+        Method load=method(banner,"loadAd",request);
+        boolean ok=hook(load,new XC_MethodHook(){
+            @Override protected void afterHookedMethod(MethodHookParam p){
+                if(p.hasThrowable()||!banner.isInstance(p.thisObject)||!(p.thisObject instanceof View))return;
+                View v=(View)p.thisObject;
+                main.post(()->{
+                    try{if(ordinaryProtected()||!v.isAttachedToWindow()||!v.isShown())return;
+                        // Do not change SDK callback/load result or fake impressions.
+                        v.setVisibility(View.GONE);
+                        AdRuntimeStats.emit(BANNER,"requested",1);
+                        main.postDelayed(()->{if(!v.isShown())AdRuntimeStats.emit(BANNER,"confirmed",1);else AdRuntimeStats.emit(BANNER,"fallback",1);},400);
+                    }catch(Throwable ignored){AdRuntimeStats.emit(BANNER,"fallback",1);}
+                });
+            }
+        });
+        AdRuntimeStats.emit(BANNER,ok?"compatible":"unsupported",1);
+    }
+}

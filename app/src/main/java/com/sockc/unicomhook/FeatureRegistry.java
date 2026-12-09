@@ -31,6 +31,9 @@ public final class FeatureRegistry {
     public static final String UNIVERSAL_MARKETING_POPUP =
             "universal_tools.marketing_popup";
     public static final String UNIVERSAL_NOTIFICATION_PROMPT = "universal_tools.notification_prompt";
+    public static final String UNIVERSAL_AD_BANNER = "universal_tools.ad_banner";
+    public static final String UNIVERSAL_REWARDED_CLOSE = "universal_tools.rewarded_close";
+    public static final String UNIVERSAL_AD_DIAGNOSTICS = "universal_tools.ad_diagnostics";
     public static final String NOTIFICATION_PROMPT_APP_PREFIX = "universal_tools.notification_prompt.app.";
     public static final String MARKETING_POPUP_APP_PREFIX =
             "universal_tools.marketing_popup.app.";
@@ -60,7 +63,10 @@ public final class FeatureRegistry {
                     UNIVERSAL_APP_LIST,
                     UNIVERSAL_SPLASH_SKIP,
                     UNIVERSAL_MARKETING_POPUP,
-                    UNIVERSAL_NOTIFICATION_PROMPT
+                    UNIVERSAL_NOTIFICATION_PROMPT,
+                    UNIVERSAL_AD_BANNER,
+                    UNIVERSAL_REWARDED_CLOSE,
+                    UNIVERSAL_AD_DIAGNOSTICS
             ));
 
     public static final class SubFeature {
@@ -268,7 +274,13 @@ public final class FeatureRegistry {
                                     ),
                                     sub(UNIVERSAL_NOTIFICATION_PROMPT, "通用通知引导屏蔽",
                                             "关闭 App 内开启通知/推送引导；不修改通知权限",
-                                            false)
+                                            false),
+                                    sub(UNIVERSAL_AD_BANNER,"通用横幅广告净化（实验）",
+                                            "仅隐藏已识别的 AdMob 原生横幅 View；不拦截广告请求或奖励",false),
+                                    sub(UNIVERSAL_REWARDED_CLOSE,"激励广告完成后关闭（实验）",
+                                            "仅 AdMob 真实奖励回调后、同一广告窗口且唯一明确关闭控件；不跳过播放",false),
+                                    sub(UNIVERSAL_AD_DIAGNOSTICS,"广告 SDK 诊断",
+                                            "检测 SDK 类、接口和真实回调；不独立执行广告关闭",false)
                             )
                     ),
                     featureWithSubs(
@@ -686,6 +698,9 @@ public final class FeatureRegistry {
             return MARKETING_POPUP_APP_PREFIX;
         }
 
+        if (UNIVERSAL_AD_BANNER.equals(capabilityId)||UNIVERSAL_REWARDED_CLOSE.equals(capabilityId)||UNIVERSAL_AD_DIAGNOSTICS.equals(capabilityId)) {
+            return capabilityId+".app.";
+        }
         if (UNIVERSAL_NOTIFICATION_PROMPT.equals(capabilityId)) {
             return NOTIFICATION_PROMPT_APP_PREFIX;
         }

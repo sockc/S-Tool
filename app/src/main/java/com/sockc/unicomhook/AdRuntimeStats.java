@@ -22,6 +22,8 @@ final class AdRuntimeStats {
     }
     static boolean allowed(String pkg,String feature,String event) {
         if(pkg==null || feature==null || event==null) return false;
+        if(feature.startsWith("sdk."))return AdSdkDetector.known(feature.substring(4))&&("detected".equals(event)||"installed".equals(event));
+        if("reward_event".equals(event))return FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(feature);
         if(!("confirmed".equals(event)||"requested".equals(event)||"filtered".equals(event)
                 ||"compatible".equals(event)||"unsupported".equals(event)||"fallback".equals(event))) return false;
         if("taobao.cold_splash".equals(feature)||"taobao.warm_splash".equals(feature)) return "com.taobao.taobao".equals(pkg);
@@ -29,7 +31,9 @@ final class AdRuntimeStats {
         if("tiktok.feed_ads".equals(feature)) return "com.zhiliaoapp.musically".equals(pkg);
         if("hello".equals(feature)) return "com.jingyao.easybike".equals(pkg);
         return FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(feature)||FeatureRegistry.UNIVERSAL_MARKETING_POPUP.equals(feature)
-                ||FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT.equals(feature);
+                ||FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT.equals(feature)
+                ||FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(feature)
+                ||FeatureRegistry.UNIVERSAL_AD_BANNER.equals(feature);
     }
     static synchronized void emit(String feature,String event,int count) {
         if(context==null||!allowed(packageName,feature,event)||count<=0) return;
@@ -93,6 +97,10 @@ final class AdRuntimeStats {
         return list;
     }
     static long[] todayTotals(Context c){long[] totals=new long[4];for(TodayEntry e:todayEntries(c))for(int i=0;i<4;i++)totals[i]+=e.counts[i];return totals;}
+    static String sdkSummary(Context c,String pkg,String sdk){
+        int seen=count(c,pkg,"sdk."+sdk,"detected"),installed=count(c,pkg,"sdk."+sdk,"installed");
+        return installed>0?"今日匹配具体展示接口":seen>0?"今日检测到 SDK 类 · 尚无具体接口验证":"今日未检测";
+    }
     static String summary(Context c,String pkg,String f) {
         String compat=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getString(pkg+"."+f+".compat","");
         return ("compatible".equals(compat)?"已匹配接口":"unsupported".equals(compat)?"接口不兼容":"待检测")
