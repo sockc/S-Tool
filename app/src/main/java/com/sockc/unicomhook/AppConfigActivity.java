@@ -134,6 +134,11 @@ public final class AppConfigActivity extends Activity {
             unsupported+=statusSnapshot.count(pkg,cap,"unsupported")>0?1:0;
             processed+=statusSnapshot.count(pkg,cap,"confirmed")>0||statusSnapshot.count(pkg,cap,"filtered")>0?1:0;
         }
+        String rewardCap=FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,navCap=FeatureRegistry.UNIVERSAL_AD_NAV_GUARD;
+        matched+=statusSnapshot.count(pkg,rewardCap,"compatible")>0?1:0;
+        unsupported+=statusSnapshot.count(pkg,rewardCap,"unsupported")>0?1:0;
+        processed+=statusSnapshot.count(pkg,rewardCap,"confirmed")>0?1:0;
+        processed+=statusSnapshot.count(pkg,navCap,"store_blocked")>0||statusSnapshot.count(pkg,navCap,"apk_blocked")>0?1:0;
         add(c,text(AdProtectionPolicy.runtimeStatus(OrdinaryAdPreset.effective(values,pkg)>0||HomeAppPolicy.universalEnabled(values,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,pkg)||HomeAppPolicy.universalEnabled(values,FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS,pkg),ScopeServiceBridge.isInScope(pkg),ScopeServiceBridge.isConnected(),InjectionStatus.getLastInjectedAt(this,pkg),matched,unsupported,processed),12,GRAY,true),4);
         Button details=button("广告 SDK 诊断详情 · 今日识别/尝试 "+observed+" 类");
         details.setOnClickListener(v->{

@@ -45,6 +45,7 @@ public final class RewardedAdEngine implements HookModule {
     private volatile long windowToken;
     private boolean closeEnabled,bannerEnabled,diagnostic,ordinaryEnabled,navEnabled,nativeEnabled;
     private ClassLoader loader;
+    private final List<Class<?>> googleRewardTypes=new ArrayList<>();
     private static long now(){return SystemClock.elapsedRealtime();}
     private static volatile WeakReference<Activity> currentActivity=new WeakReference<>(null);
     static boolean ordinaryProtected(){
@@ -104,6 +105,7 @@ public final class RewardedAdEngine implements HookModule {
     private int installGoogleLoad(String name){
         Class<?> ad=AdSdkDetector.find(loader,name);
         if(ad==null)return 0;
+        googleRewardTypes.add(ad);
         int n=0;
         for(Method m:ad.getDeclaredMethods()){
             Class<?>[] types=m.getParameterTypes();
@@ -138,9 +140,8 @@ public final class RewardedAdEngine implements HookModule {
         if(!ok)fallback();
     }
     private boolean isGoogleRewarded(Object object){
-        for(String name:new String[]{"com.google.android.gms.ads.rewarded.RewardedAd","com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd"}){
-            Class<?> type=AdSdkDetector.find(loader,name);if(type!=null&&type.isInstance(object))return true;
-        }return false;
+        for(Class<?> type:googleRewardTypes)if(type.isInstance(object))return true;
+        return false;
     }
     private void observeShow(Object ad){
         Class<?> listenerType=AdSdkDetector.find(loader,"com.google.android.gms.ads.OnUserEarnedRewardListener");
@@ -150,6 +151,7 @@ public final class RewardedAdEngine implements HookModule {
             private final ThreadLocal<Long> token=new ThreadLocal<>();
             @Override protected void beforeHookedMethod(MethodHookParam p){
                 try{
+                    if(!isGoogleRewarded(p.thisObject)||p.args==null||p.args.length!=2)return;
                     Object listener=p.args[1];long t=SESSION.start(p.thisObject,listener,now());token.set(t);
                     synchronized(RewardedAdEngine.this){
                         if(!listeners.add(listener,t)){SESSION.invalidate(t);fallback();return;}
