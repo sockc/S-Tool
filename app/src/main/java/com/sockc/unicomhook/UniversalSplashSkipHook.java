@@ -208,7 +208,7 @@ public final class UniversalSplashSkipHook
             Activity a=ref.get();
             if(a==null||foreground.get()!=a||!isTargetActivity(a)){stopScanner();return;}
             long now=SystemClock.elapsedRealtime();
-            if(a.hasWindowFocus()&&budget.claim(now))scan(a,"bounded");
+            if(a.hasWindowFocus()&&budget.claim(now))try{scan(a,"bounded");}catch(Throwable ignored){budget.cancel();AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,"fallback",1);}
             if(scanner!=this)return;
             if(!isTargetActivity(a)){stopScanner();return;}
             handler.postDelayed(this,250L);
@@ -594,11 +594,9 @@ public final class UniversalSplashSkipHook
             score -= 45;
         }
 
-        boolean strongSignal =
-                textStrong
-                        || resourceSkip
-                        || activityAdContext
-                        || hierarchyAdContext;
+        boolean strongSignal = (activityAdContext||hierarchyAdContext)
+                &&(textStrong||resourceSkip||closeWithAdContext)
+                &&!isNegativeText(text)&&!isGuideContext(activityName);
 
         return new Candidate(
                 source,

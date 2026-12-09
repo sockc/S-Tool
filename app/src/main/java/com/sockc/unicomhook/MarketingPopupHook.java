@@ -181,19 +181,20 @@ public final class MarketingPopupHook implements HookModule {
     }
 
     private final class Session {
-        final View root;
+        final WeakReference<View> root;
         boolean active = true;
         long last;
         boolean pending;
         final ViewTreeObserver.OnGlobalLayoutListener listener = this::schedule;
         final Runnable task;
         Session(View root) {
-            this.root = root;
+            this.root = new WeakReference<>(root);
             task = () -> guarded(() -> {
                 pending = false;
                 if (!active) return;
+                View v=this.root.get();if(v==null||!v.isAttachedToWindow()){stop();return;}
                 last = SystemClock.elapsedRealtime();
-                scan(root, false, "activity");
+                scan(v, false, "activity");
             });
         }
         void schedule() {
@@ -204,8 +205,8 @@ public final class MarketingPopupHook implements HookModule {
         void stop() {
             active = false;
             handler.removeCallbacks(task);
-            ViewTreeObserver o = root.getViewTreeObserver();
-            if (o.isAlive()) o.removeOnGlobalLayoutListener(listener);
+            View v=root.get();if(v!=null){ViewTreeObserver o=v.getViewTreeObserver();
+            if(o.isAlive())o.removeOnGlobalLayoutListener(listener);}
         }
     }
 
