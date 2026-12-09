@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1540
-        versionName "1.5.4"
+        versionCode 1550
+        versionName "1.5.5"
     }
 
     buildTypes {
@@ -101,6 +101,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/AdSdkDetector.java'),
             file('src/main/java/com/sockc/unicomhook/WeakIdentityRegistry.java'),
             file('src/main/java/com/sockc/unicomhook/MaxRewardSession.java'),
+            file('src/main/java/com/sockc/unicomhook/WebAdPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
@@ -173,3 +174,10 @@ def adLifecycleVerify = tasks.register('verifyAdLifecyclePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.AdLifecyclePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adLifecycleVerify }
+
+def webAdVerify = tasks.register('verifyWebAdPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.WebAdPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn webAdVerify }

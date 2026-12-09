@@ -348,3 +348,10 @@ GitHub Debug/Release 稳定签名使用：
 - 按 MAX 官方 Android 激励接口观察 onAdDisplayed / onUserRewarded / onAdHidden；只接受真实 REWARDED 格式、同一广告和已观察监听器。仅诊断与普通扫描保护，不自动关闭 MAX；检测到 MAX 时保守禁用 AdMob 自动关闭，避免聚合会话冲突。
 - 原生横幅增加 MAX BANNER/MREC/LEADER 实验适配；AdMob 横幅在 attach 或有限重试时处理，防止首次未挂载漏处理。只隐藏具体 SDK View，不修改广告请求或回调。
 - Airvoy 保持不变。新增能力仍默认关闭且沿用原有逐应用开关；未实机验证。商店/下载拦截、通用域名/信息流等未实现。MAX 参考：https://support.applovin.com/en/max/android/ad-formats/rewarded-ads ；Google 参考：https://developers.google.com/admob/android/banner 。
+
+
+## V1.5.5 精确 WebView 过滤与穿山甲诊断（实验）
+- 逐 APP 新增默认关闭 WebView 广告脚本过滤。只处理官方 Google Publisher Tag / AdSense 五个精确 HTTPS 主机与路径组合，GET 非主框架且已观察同一页面 referrer。保留 APP 原始拦截结果；不修改 DNS、代理、Cookie、主导航、下载或支付请求。检测到目录内原生广告 SDK 时停用此过滤；第三方 WebViewClient、无 referrer、未匹配生命周期均回退。仅限 WebView，不是全局域名封锁。
+- 穿山甲 TTRewardVideoAd 实验观察：从 getAdManager / createAdNative / loadRewardVideoAd 获取实际对象与已注册监听器，统计 onAdShow、有效基础奖励 onRewardArrived、onAdClose；不改回调及奖励；同一对象绑定，复用冲突回退。仅诊断和普通扫描保护，不自动关闭。PAG 国际版仍仅检测。
+- 检测到任一其他已知 SDK 时保守停止 AdMob 自动关闭。Airvoy 专项及原防火墙保持不变。优量汇、快手仍仅检测；自动下载、商店跳转、通用插页和信息流暂未实现。未完成真实设备兼容验证。
+- 参考 Android WebViewClient 官方文档：https://developer.android.com/reference/android/webkit/WebViewClient ；Google 官方广告脚本：https://developers.google.com/publisher-ads-audits/reference/audits/loads-ad-tag-over-https ；穿山甲官方激励视频文档：https://www.csjdeveloper.com/supportcenter/5399 。

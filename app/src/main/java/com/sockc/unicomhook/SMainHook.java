@@ -271,6 +271,12 @@ public final class SMainHook
             try { new RewardedAdEngine().handleLoadPackage(lpparam); }
             catch(Throwable t){ XposedBridge.log(TAG+"Ad engine initialization failed: "+t.getClass().getSimpleName()); }
         }
+        if (!"com.airvoy.airvoy".equals(lpparam.packageName)
+                &&config.isEnabled(FeatureRegistry.UNIVERSAL_TOOLS)
+                &&config.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER,lpparam.packageName)) {
+            try { new WebAdHook().handleLoadPackage(lpparam); }
+            catch(Throwable t){ XposedBridge.log(TAG+"Web ad initialization failed: "+t.getClass().getSimpleName()); }
+        }
         for (HookEntry entry : entries) {
             if (!FeatureRegistry.appliesToPackage(
                     entry.featureId,

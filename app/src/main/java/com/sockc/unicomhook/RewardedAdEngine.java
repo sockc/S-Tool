@@ -35,13 +35,13 @@ public final class RewardedAdEngine implements HookModule {
     private final Set<View> bannerPending=Collections.newSetFromMap(new WeakHashMap<>());
     private boolean lifecycleReady;
     private long scheduledToken;
-    private boolean maxPresent;
+    private boolean maxPresent,panglePresent,mixedSdkPresent;
     private volatile WeakReference<Activity> foreground=new WeakReference<>(null);
     private volatile long windowToken;
     private boolean closeEnabled,bannerEnabled,diagnostic;
     private ClassLoader loader;
     private static long now(){return SystemClock.elapsedRealtime();}
-    static boolean ordinaryProtected(){return guardEnabled&&(SESSION.active(now())||MaxRewardObserver.SESSION.active(now()));}
+    static boolean ordinaryProtected(){return guardEnabled&&(SESSION.active(now())||MaxRewardObserver.SESSION.active(now())||PangleRewardObserver.SESSION.active(now()));}
     @Override public synchronized void handleLoadPackage(LoadPackageParam p){
         if(installed)return;installed=true;loader=p.classLoader;
         HookConfig c=HookConfig.load();
@@ -51,9 +51,10 @@ public final class RewardedAdEngine implements HookModule {
         guardEnabled=closeEnabled||bannerEnabled||diagnostic;
         if(!guardEnabled)return;
         for(String[] sdk:AdSdkDetector.SDK){
-            if(AdSdkDetector.detected(loader,sdk)){AdRuntimeStats.emit("sdk."+sdk[0],"detected",1);if("max".equals(sdk[0]))maxPresent=true;}
+            if(AdSdkDetector.detected(loader,sdk)){AdRuntimeStats.emit("sdk."+sdk[0],"detected",1);if("max".equals(sdk[0]))maxPresent=true;if("pangle".equals(sdk[0]))panglePresent=true;if(!"admob".equals(sdk[0]))mixedSdkPresent=true;}
         }
         if(maxPresent&&!new MaxRewardObserver(loader).install())AdRuntimeStats.emit("sdk.max","adapter_fallback",1);
+        if(panglePresent&&!new PangleRewardObserver(loader).install())AdRuntimeStats.emit("sdk.pangle","adapter_fallback",1);
         int load=0;
         if(closeEnabled||bannerEnabled||diagnostic){
             try{installActivityHooks();lifecycleReady=true;}catch(Throwable t){fallback();}
@@ -148,7 +149,7 @@ public final class RewardedAdEngine implements HookModule {
                 Long t;synchronized(RewardedAdEngine.this){t=listeners.get(p.thisObject);}
                 if(t==null||!SESSION.reward(t,p.thisObject,now()))return;
                 AdRuntimeStats.emit(REWARD,"reward_event",1);
-                if(closeEnabled&&!maxPresent)main.post(()->schedule(t));
+                if(closeEnabled&&!mixedSdkPresent)main.post(()->schedule(t));
             }
         });
     }
@@ -176,7 +177,7 @@ public final class RewardedAdEngine implements HookModule {
         if(!resumed||!destroyed||!paused)throw new IllegalStateException("Activity hook not installed");
     }
     private void schedule(long token){
-        if(!closeEnabled||!lifecycleReady||maxPresent||token!=windowToken||scheduledToken==token)return;
+        if(!closeEnabled||!lifecycleReady||mixedSdkPresent||token!=windowToken||scheduledToken==token)return;
         Activity a=foreground.get();if(a==null||!RewardedClosePolicy.googleAdWindow(a.getClass().getName()))return;
         scheduledToken=token;
         WeakReference<Activity> ref=new WeakReference<>(a);
@@ -184,7 +185,7 @@ public final class RewardedAdEngine implements HookModule {
     }
     private void attempt(long token,Activity a){
         try{
-            if(maxPresent||MaxRewardObserver.SESSION.active(now())||a==null||foreground.get()!=a||!a.hasWindowFocus()||a.isFinishing()||a.isDestroyed()||!SESSION.canClose(token,a,now()))return;
+            if(mixedSdkPresent||MaxRewardObserver.SESSION.active(now())||PangleRewardObserver.SESSION.active(now())||a==null||foreground.get()!=a||!a.hasWindowFocus()||a.isFinishing()||a.isDestroyed()||!SESSION.canClose(token,a,now()))return;
             View root=a.getWindow().getDecorView();if(root==null||!root.isShown())return;
             List<View> candidates=new ArrayList<>();int[] nodes={0};scan(root,candidates,nodes,0);
             if(nodes[0]>420||candidates.size()!=1)return;
