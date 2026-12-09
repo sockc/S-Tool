@@ -274,3 +274,10 @@ def expressAdStorageVerify = tasks.register('verifyExpressAdStoragePolicy', Java
     mainClass.set('com.sockc.unicomhook.ExpressAdStoragePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn expressAdStorageVerify }
+
+def configBackupVerify = tasks.register('verifyConfigBackupPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.ConfigBackupPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn configBackupVerify }
