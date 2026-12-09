@@ -69,11 +69,13 @@ public final class WebAdHook implements HookModule {
                     Page state=pages.get(x.args[0]);if(state==null||!state.ready||state.client.get()!=x.thisObject)return;
                     if(!(x.args[1] instanceof WebResourceRequest))return;
                     WebResourceRequest req=(WebResourceRequest)x.args[1];
-                    String ref=null;
+                    String ref=null,destination=null;
                     Map<String,String> headers=req.getRequestHeaders();
-                    if(headers!=null)for(Map.Entry<String,String> e:headers.entrySet())if("referer".equalsIgnoreCase(e.getKey())){
-                        if(ref!=null)return;ref=e.getValue();
+                    if(headers!=null)for(Map.Entry<String,String> e:headers.entrySet()){
+                        if("referer".equalsIgnoreCase(e.getKey())){if(ref!=null)return;ref=e.getValue();}
+                        if("sec-fetch-dest".equalsIgnoreCase(e.getKey())){if(destination!=null)return;destination=e.getValue();}
                     }
+                    if(!WebAdPolicy.scriptDestination(destination))return;
                     String page=state.url;
                     if(!WebAdPolicy.eligible(req.getUrl().toString(),req.getMethod(),req.isForMainFrame(),req.isRedirect(),req.hasGesture(),page,ref,false,RewardedAdEngine.ordinaryProtected()))return;
                     if(!state.ready||state.url!=page||state.client.get()!=x.thisObject)return;

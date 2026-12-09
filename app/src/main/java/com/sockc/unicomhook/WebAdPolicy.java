@@ -27,17 +27,15 @@ final class WebAdPolicy {
         h=h.toLowerCase(Locale.ROOT);
         return h.equals("pagead2.googlesyndication.com")||h.equals("securepubads.g.doubleclick.net")||h.equals("googletagservices.com");
     }
+    static boolean scriptDestination(String value){return value==null||"script".equalsIgnoreCase(value.trim());}
     static boolean eligible(String request,String method,boolean mainFrame,boolean redirect,boolean gesture,
                             String page,String referer,boolean sdkPresent,boolean protectedSession){
         if(sdkPresent||protectedSession||mainFrame||redirect||gesture||!"GET".equals(method)||!safePage(page))return false;
         URI r=uri(request),p=uri(page),ref=uri(referer);
         if(r==null||p==null||ref==null||sensitive(ref))return false;
-        // Require the full observed page URL or browser's origin-only referrer.
-        // No referrer, conflicting navigation, or unknown source means pass through.
-        boolean exact=p.equals(ref);
-        boolean origin=p.getHost().equalsIgnoreCase(ref.getHost())&&ref.getRawQuery()==null
-                &&("/".equals(ref.getRawPath())||"".equals(ref.getRawPath()));
-        if(!exact&&!origin)return false;
+        // Require exact observed page referrer. Origin-only or stale navigation
+        // is ambiguous, including transitions to payment pages on the same host.
+        if(!p.equals(ref))return false;
         String h=r.getHost().toLowerCase(Locale.ROOT),path=r.getRawPath();
         if(p.getHost().equalsIgnoreCase(h)||r.getRawQuery()!=null)return false;
         if(h.equals("pagead2.googlesyndication.com"))return "/pagead/js/adsbygoogle.js".equals(path)||"/pagead/show_ads.js".equals(path)||"/tag/js/gpt.js".equals(path);

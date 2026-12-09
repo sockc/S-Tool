@@ -109,6 +109,6 @@ final class AdRuntimeStats {
         String compat=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getString(pkg+"."+f+".compat","");
         return ("compatible".equals(compat)?"已匹配接口":"unsupported".equals(compat)?"接口不兼容":"待检测")
                 +" · 今日请求 "+count(c,pkg,f,"requested")+" · 确认控件消失 "+count(c,pkg,f,"confirmed")
-                +" · 列表移除 "+count(c,pkg,f,"filtered")+" · 回退 "+count(c,pkg,f,"fallback");
+                +(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(f)?" · 脚本过滤 ":" · 列表移除 ")+count(c,pkg,f,"filtered")+" · 回退 "+count(c,pkg,f,"fallback");
     }
 }
