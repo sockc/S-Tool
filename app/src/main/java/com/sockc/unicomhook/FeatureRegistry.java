@@ -271,7 +271,7 @@ public final class FeatureRegistry {
                                     sub(
                                             UNIVERSAL_SPLASH_SKIP,
                                             "通用开屏广告跳过",
-                                            "冷启动前 10 秒仅扫描可见 UI，高置信度识别后执行一次原生点击",
+                                            "冷启动前 10 秒及明确热启动广告页；仅原生关闭控件，专项开屏优先",
                                             false
                                     ),
                                     sub(

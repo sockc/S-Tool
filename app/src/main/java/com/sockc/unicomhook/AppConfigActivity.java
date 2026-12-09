@@ -111,6 +111,7 @@ public final class AppConfigActivity extends Activity {
             if(!global)summary+=" · 全局已关闭"+(selected?"（保留本应用选择）":"");
             add(c,switchRow(FeatureRegistry.universalCapabilityTitle(cap),summary,selected,bridge,on->changeUniversal(cap,on)),4);
             if(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(cap)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(cap)||FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap)||FeatureRegistry.UNIVERSAL_NATIVE_AD.equals(cap))add(c,text(AdRuntimeStats.summary(this,pkg,cap),12,GRAY,false),2);
+            if(FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(cap))add(c,text("今日热启动关闭 "+AdRuntimeStats.count(this,pkg,cap,"warm_confirmed")+" · 会话保护 "+AdRuntimeStats.count(this,pkg,cap,"protected_session")+" · 控件不明确 "+AdRuntimeStats.count(this,pkg,cap,"ambiguous_ui"),12,GRAY,false),2);
             if(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(cap))add(c,text("今日商店重定向拦截 "+AdRuntimeStats.count(this,pkg,cap,"store_blocked")+" · APK 重定向拦截 "+AdRuntimeStats.count(this,pkg,cap,"apk_blocked")+" · 回退 "+AdRuntimeStats.count(this,pkg,cap,"fallback"),12,GRAY,false),2);
             if(selected&&!global){Button enable=button("启用全局并应用本项");enable.setEnabled(bridge);enable.setOnClickListener(v->confirmGlobal(cap));add(c,enable,0);}
         }add(body,c,8);

@@ -99,6 +99,12 @@ public final class UniversalSplashSkipHook
             return;
         }
 
+        String dedicated="com.taobao.taobao".equals(packageName)?"taobao":"com.sinovatech.unicom.ui".equals(packageName)?"unicom":null;
+        boolean cold=WarmSplashPolicy.coldAllowed(dedicated!=null&&config.isEnabled(dedicated,dedicated+".cold_splash"),false);
+        boolean warm=WarmSplashPolicy.warmAllowed(dedicated!=null&&config.isEnabled(dedicated,dedicated+".warm_splash"),false);
+        if(warm)try{new WarmSplashHook(packageName).install();}catch(Throwable ignored){AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,"fallback",1);}
+        if(!cold)return;
+
         XposedBridge.log(
                 TAG
                         + "enabled package="

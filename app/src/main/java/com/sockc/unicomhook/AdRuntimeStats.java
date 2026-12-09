@@ -27,6 +27,7 @@ final class AdRuntimeStats {
         if(pkg==null || feature==null || event==null) return false;
         if(feature.startsWith("sdk."))return AdSdkDetector.known(feature.substring(4))&&("detected".equals(event)||"installed".equals(event)
                 ||"shown".equals(event)||"reward_event".equals(event)||"hidden".equals(event)||"adapter_fallback".equals(event)||"ad_clicked".equals(event)||"late_detected".equals(event));
+        if("warm_confirmed".equals(event)||"protected_session".equals(event)||"ambiguous_ui".equals(event))return FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(feature);
         if("reward_event".equals(event))return FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(feature);
         if("store_blocked".equals(event)||"apk_blocked".equals(event))return FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(feature);
         if(!("confirmed".equals(event)||"requested".equals(event)||"filtered".equals(event)
