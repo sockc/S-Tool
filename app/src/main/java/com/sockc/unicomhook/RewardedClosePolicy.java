@@ -7,6 +7,7 @@ final class RewardedClosePolicy {
     static boolean explicitClose(String text,String description,String id){
         String a=norm(text),b=norm(description),c=norm(id);
         if(protectedLabel(a)||protectedLabel(b))return false;
+        if(!a.isEmpty()&&!close(a)||!b.isEmpty()&&!close(b))return false;
         return close(a)||close(b)||(a.isEmpty()&&b.isEmpty()&&("close_button".equals(c)||"ad_close_button".equals(c)||"btn_close".equals(c)));
     }
     private static boolean close(String s){return "close".equals(s)||"close ad".equals(s)||"dismiss ad".equals(s)||"关闭".equals(s)||"关闭广告".equals(s)||"×".equals(s)||"✕".equals(s);}

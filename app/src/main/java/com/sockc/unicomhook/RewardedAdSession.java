@@ -4,11 +4,11 @@ package com.sockc.unicomhook;
 final class RewardedAdSession {
     static final long MAX_MS=180000, CLOSE_MS=12000;
     private long sequence, started, rewardAt;
-    private Object owner, listener, window;
+    private Object listener, window;
     private boolean active, earned, attempted, ambiguous;
     synchronized long start(Object ad,Object callback,long now){
         boolean overlap=active(now);
-        sequence++;owner=ad;listener=callback;window=null;started=now;
+        sequence++;listener=callback;window=null;started=now;
         rewardAt=0;active=true;earned=false;attempted=false;ambiguous=overlap||ad==null||callback==null;
         return sequence;
     }
@@ -35,5 +35,5 @@ final class RewardedAdSession {
     synchronized boolean ownsWindow(long token,Object w,long now){return active(now)&&token==sequence&&window==w&&w!=null;}
     synchronized void invalidate(long token){if(sequence==token)ambiguous=true;}
     synchronized void end(long token){if(sequence==token)clear();}
-    private void clear(){active=false;owner=null;listener=null;window=null;earned=false;attempted=false;ambiguous=false;}
+    private void clear(){active=false;listener=null;window=null;earned=false;attempted=false;ambiguous=false;}
 }

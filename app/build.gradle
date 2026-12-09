@@ -155,3 +155,12 @@ def appConfigVerify = tasks.register('verifyAppConfigPolicy', JavaExec) {
 tasks.matching { it.name == 'preBuild' }.configureEach {
     dependsOn appConfigVerify
 }
+
+def rewardedAdVerify = tasks.register('verifyRewardedAdPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.RewardedAdPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach {
+    dependsOn rewardedAdVerify
+}

@@ -93,7 +93,8 @@ public final class AppConfigActivity extends Activity {
         add(body,text(title,19,TEXT,true),16);LinearLayout c=card();
         for(String cap:FeatureRegistry.universalCapabilities()){
             if(cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+".")!=tools)continue;
-            if(FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(cap)||FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS.equals(cap))continue;
+            if(FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(cap)||FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS.equals(cap)
+                    ||"com.airvoy.airvoy".equals(pkg)&&FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap))continue;
             String key=FeatureRegistry.universalAppKey(cap,pkg);boolean selected=HomeAppPolicy.enabled(values,key),global=AppConfigPolicy.globalEnabled(values,cap);
             String summary=FeatureRegistry.universalCapabilitySummary(cap);
             if(!global)summary+=" · 全局已关闭"+(selected?"（保留本应用选择）":"");

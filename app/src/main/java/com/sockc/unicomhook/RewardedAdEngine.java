@@ -53,8 +53,8 @@ public final class RewardedAdEngine implements HookModule {
             load+=installGoogleLoad("com.google.android.gms.ads.rewarded.RewardedAd");
             load+=installGoogleLoad("com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd");
         }
-        if(load>0)AdRuntimeStats.emit(REWARD,"compatible",1);
-        else AdRuntimeStats.emit(REWARD,"unsupported",1);
+        // A load hook is not proof that the concrete show/reward listener matches.
+        if(load==0)AdRuntimeStats.emit(REWARD,"unsupported",1);
         if(bannerEnabled)installBanner();
     }
     private void fallback(){AdRuntimeStats.emit(REWARD,"fallback",1);}
@@ -118,13 +118,14 @@ public final class RewardedAdEngine implements HookModule {
                         listeners.put(listener,t);
                     }
                     if(!observeReward(listener)){SESSION.invalidate(t);fallback();}
+                    else {AdRuntimeStats.emit("sdk.admob","installed",1);AdRuntimeStats.emit(REWARD,"compatible",1);}
                 }catch(Throwable t){fallback();}
             }
             @Override protected void afterHookedMethod(MethodHookParam p){
                 Long t=token.get();token.remove();if(t!=null&&p.hasThrowable())SESSION.end(t);
             }
         });
-        if(ok)AdRuntimeStats.emit("sdk.admob","installed",1);else fallback();
+        if(!ok)fallback();
     }
     private boolean observeReward(Object listener){
         Class<?> item=AdSdkDetector.find(loader,"com.google.android.gms.ads.rewarded.RewardItem");
@@ -173,20 +174,26 @@ public final class RewardedAdEngine implements HookModule {
             View target=candidates.get(0);if(!SESSION.claimClose(token,a,now()))return;
             if(!NativeCloseGuard.rewardClose(target)){fallback();return;}
             AdRuntimeStats.emit(REWARD,"requested",1);
-            WeakReference<View> click=new WeakReference<>(target);WeakReference<Activity> activity=new WeakReference<>(a);
+            WeakReference<Activity> activity=new WeakReference<>(a);
             main.postDelayed(()->{try{
-                Activity current=activity.get();View v=click.get();
-                if(current==null||current.isFinishing()||current.isDestroyed()||v==null||!v.isAttachedToWindow()||!v.isShown())
+                Activity current=activity.get();
+                // Only count actual SDK window dismissal, not a disappeared
+                // button or a transition to a store/promotion screen.
+                if(current!=null&&(current.isFinishing()||current.isDestroyed()))
                     AdRuntimeStats.emit(REWARD,"confirmed",1);
                 else fallback();
             }catch(Throwable ignored){fallback();}},500);
         }catch(Throwable t){fallback();}
     }
     private void scan(View v,List<View> found,int[] nodes,int depth){
-        if(++nodes[0]>420||depth>28||!v.isShown()||!v.isAttachedToWindow())return;
+        if(++nodes[0]>420)return;
+        if(depth>28){nodes[0]=421;return;}
+        if(!v.isShown()||!v.isAttachedToWindow())return;
         if(v.isClickable()&&v.isEnabled()&&v.getWidth()>0&&v.getHeight()>0&&!(v instanceof android.webkit.WebView)&&!(v instanceof android.widget.CompoundButton)){
             float density=v.getResources().getDisplayMetrics().density;
-            if(v.getWidth()<=120*density&&v.getHeight()<=96*density){
+            android.graphics.Rect bounds=new android.graphics.Rect();
+            if(v.getWidth()<=120*density&&v.getHeight()<=96*density
+                    &&v.getGlobalVisibleRect(bounds)&&bounds.width()>0&&bounds.height()>0){
                 String id="";try{if(v.getId()!=View.NO_ID)id=v.getResources().getResourceEntryName(v.getId());}catch(Throwable ignored){}
                 String label=v instanceof TextView?String.valueOf(((TextView)v).getText()):"";
                 String description=v.getContentDescription()==null?"":v.getContentDescription().toString();
