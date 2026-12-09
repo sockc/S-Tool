@@ -216,3 +216,10 @@ def ordinaryPresetVerify = tasks.register('verifyOrdinaryAdPreset', JavaExec) {
     mainClass.set('com.sockc.unicomhook.OrdinaryAdPresetTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn ordinaryPresetVerify }
+
+def batchDashboardVerify = tasks.register('verifyBatchDashboardPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.BatchDashboardPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn batchDashboardVerify }
