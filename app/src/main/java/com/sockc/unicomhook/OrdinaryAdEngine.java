@@ -68,10 +68,18 @@ final class OrdinaryAdEngine {
                 });
             }
             ready=any;
-            if(navigationGuard&&any){guard=new AdNavigationGuard(this);if(!guard.install())AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,"unsupported",1);}
+            if(navigationGuard&&any){
+                guard=new AdNavigationGuard(this);if(!guard.install())AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,"unsupported",1);
+                if(!new AdLaunchObserver(this).install())AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,"fallback",1);
+            }
             return any;
         }catch(Throwable ignored){return false;}
     }
+    boolean observeNavigation(Activity a){
+        return navigationGuard&&ready&&!RewardedAdEngine.lateSdkPresent()&&a!=null&&foreground.get()==a&&!a.isFinishing()&&!a.isDestroyed()
+                &&RewardedClosePolicy.googleAdWindow(a.getClass().getName())&&!RewardedAdEngine.ordinaryProtected()&&SESSION.observedWindow(a,now());
+    }
+    boolean closeClaimed(Activity a){return SESSION.closeClaimed(a,now());}
     boolean navigationAllowed(Activity a){
         return navigationGuard&&ready&&!RewardedAdEngine.lateSdkPresent()&&a!=null&&foreground.get()==a&&a.hasWindowFocus()&&!a.isFinishing()&&!a.isDestroyed()
                 &&RewardedClosePolicy.googleAdWindow(a.getClass().getName())&&!RewardedAdEngine.ordinaryProtected()

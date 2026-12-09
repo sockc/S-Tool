@@ -27,6 +27,10 @@ final class OrdinaryAdSession {
         return active(now)&&t==seq&&!ambiguous&&shown&&bound&&!claimed&&!userInput&&w!=null&&window.get()==w;
     }
     synchronized void userInput(Object w,long now){if(active(now)&&bound&&window.get()==w)userInput=true;}
+    synchronized boolean observedWindow(Object w,long now){
+        return active(now)&&!ambiguous&&shown&&bound&&w!=null&&window.get()==w;
+    }
+    synchronized boolean closeClaimed(Object w,long now){return observedWindow(w,now)&&claimed&&!userInput;}
     synchronized boolean navigationAllowed(Object w,long now){
         return active(now)&&!ambiguous&&shown&&bound&&!userInput&&w!=null&&window.get()==w;
     }

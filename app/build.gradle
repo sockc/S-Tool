@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1640
-        versionName "1.6.4"
+        versionCode 1650
+        versionName "1.6.5"
     }
 
     buildTypes {
@@ -114,6 +114,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/AdLateProbePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/WarmSplashPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/AdScanBudget.java'),
+            file('src/main/java/com/sockc/unicomhook/AdLaunchDiagnosticPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()

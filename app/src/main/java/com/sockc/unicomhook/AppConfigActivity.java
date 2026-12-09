@@ -91,6 +91,7 @@ public final class AppConfigActivity extends Activity {
     }
     private void addCapabilities(Map<String,?> values,String title,boolean tools){
         add(body,text(title,19,TEXT,true),16);LinearLayout c=card();
+        AdStatsSnapshot stats=tools?AdRuntimeStats.snapshot(this):null;
         if(tools&&!OrdinaryAdPreset.capabilities(pkg).isEmpty()){
             int total=OrdinaryAdPreset.capabilities(pkg).size();
             int selected=OrdinaryAdPreset.selected(values,pkg),effective=OrdinaryAdPreset.effective(values,pkg);
@@ -110,11 +111,33 @@ public final class AppConfigActivity extends Activity {
             String summary=FeatureRegistry.universalCapabilitySummary(cap);
             if(!global)summary+=" · 全局已关闭"+(selected?"（保留本应用选择）":"");
             add(c,switchRow(FeatureRegistry.universalCapabilityTitle(cap),summary,selected,bridge,on->changeUniversal(cap,on)),4);
-            if(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(cap)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(cap)||FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap)||FeatureRegistry.UNIVERSAL_NATIVE_AD.equals(cap))add(c,text(AdRuntimeStats.summary(this,pkg,cap),12,GRAY,false),2);
-            if(FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(cap))add(c,text("今日热启动关闭 "+AdRuntimeStats.count(this,pkg,cap,"warm_confirmed")+" · 会话保护 "+AdRuntimeStats.count(this,pkg,cap,"protected_session")+" · 控件不明确 "+AdRuntimeStats.count(this,pkg,cap,"ambiguous_ui"),12,GRAY,false),2);
-            if(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(cap))add(c,text("今日商店重定向拦截 "+AdRuntimeStats.count(this,pkg,cap,"store_blocked")+" · APK 重定向拦截 "+AdRuntimeStats.count(this,pkg,cap,"apk_blocked")+" · 回退 "+AdRuntimeStats.count(this,pkg,cap,"fallback"),12,GRAY,false),2);
+            if(tools&&selected&&OrdinaryAdPreset.capabilities(pkg).contains(cap)){
+                int confirmed=stats.count(pkg,cap,"confirmed"),filtered=stats.count(pkg,cap,"filtered");
+                int blocked=stats.count(pkg,cap,"store_blocked")+stats.count(pkg,cap,"apk_blocked");
+                add(c,text("今日确认 "+confirmed+" · 过滤 "+filtered+(blocked>0?" · 跳转拦截 "+blocked:""),11,GRAY,false),2);
+            }
             if(selected&&!global){Button enable=button("启用全局并应用本项");enable.setEnabled(bridge);enable.setOnClickListener(v->confirmGlobal(cap));add(c,enable,0);}
-        }add(body,c,8);
+        }
+        if(tools){
+            Button detail=button("普通广告运行详情");
+            detail.setOnClickListener(v->showOrdinaryDiagnostics());add(c,detail,6);
+        }
+        add(body,c,8);
+    }
+    private void showOrdinaryDiagnostics(){
+        AdStatsSnapshot s=AdRuntimeStats.snapshot(this);StringBuilder report=new StringBuilder();
+        for(String cap:OrdinaryAdPreset.capabilities(pkg)){
+            report.append(FeatureRegistry.universalCapabilityTitle(cap)).append("：").append(AdRuntimeStats.summary(s,pkg,cap)).append("\n");
+            if(FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(cap))report.append("热启动确认 ").append(s.count(pkg,cap,"warm_confirmed")).append(" · 会话保护 ").append(s.count(pkg,cap,"protected_session")).append(" · 控件不明确 ").append(s.count(pkg,cap,"ambiguous_ui")).append("\n");
+            if(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(cap)){
+                report.append("商店重定向拦截 ").append(s.count(pkg,cap,"store_blocked")).append(" · APK 重定向拦截 ").append(s.count(pkg,cap,"apk_blocked")).append("\n");
+                report.append("原生商店启动调用 ").append(s.count(pkg,cap,"native_store_launch")).append(" · APK 启动调用 ").append(s.count(pkg,cap,"native_apk_launch")).append("\n");
+                report.append("自动关闭尝试后的商店启动调用 ").append(s.count(pkg,cap,"post_close_store_launch")).append(" · APK 启动调用 ").append(s.count(pkg,cap,"post_close_apk_launch")).append("\n");
+                report.append("启动调用仅诊断，不代表下载、安装或推广页已打开；不计入拦截。\n");
+            }
+            report.append("\n");
+        }
+        new AlertDialog.Builder(this).setTitle("普通广告运行详情").setMessage(report.length()==0?"当前应用不支持普通广告快捷配置。":report.toString().trim()).setPositiveButton("关闭",null).show();
     }
     private void addRewardSettings(Map<String,?> values){
         add(body,text("激励广告优化 · 实验",19,TEXT,true),16);
