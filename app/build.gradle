@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1600
-        versionName "1.6.0"
+        versionCode 1610
+        versionName "1.6.1"
     }
 
     buildTypes {
@@ -109,6 +109,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/AdViewRetryPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/BatchAdPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/AdStatsSnapshot.java'),
+            file('src/main/java/com/sockc/unicomhook/AdProtectionPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
@@ -223,3 +224,10 @@ def batchDashboardVerify = tasks.register('verifyBatchDashboardPolicy', JavaExec
     mainClass.set('com.sockc.unicomhook.BatchDashboardPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn batchDashboardVerify }
+
+def adProtectionVerify = tasks.register('verifyAdProtectionPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.AdProtectionPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adProtectionVerify }

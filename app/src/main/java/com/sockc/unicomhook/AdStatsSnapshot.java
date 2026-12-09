@@ -12,8 +12,10 @@ final class AdStatsSnapshot {
         return Integer.valueOf(day).equals(values.get(key+".day"))&&n instanceof Integer&&((Integer)n)>0?(Integer)n:0;
     }
     String compat(String pkg,String feature){
-        Object value=values.get(pkg+"."+feature+".compat");return value instanceof String?(String)value:"";
+        String key=pkg+"."+feature+".compat";Object value=values.get(key);
+        return Integer.valueOf(day).equals(values.get(key+".day"))&&value instanceof String?(String)value:"";
     }
+    boolean historicalCompat(String pkg,String feature){return values.get(pkg+"."+feature+".compat") instanceof String&&compat(pkg,feature).isEmpty();}
     Set<String> packages(){return sdkPackages;}
     private Set<String> findPackages(){
         Set<String> result=new TreeSet<>();

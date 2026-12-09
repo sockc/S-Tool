@@ -64,7 +64,7 @@ final class AdRuntimeStats {
         String k=pkg+"."+f+"."+e;int day=day();
         int old=p.getInt(k+".day",0)==day?p.getInt(k,0):0;
         SharedPreferences.Editor editor=p.edit().putInt(k+".day",day).putInt(k,(int)Math.min(Integer.MAX_VALUE,(long)old+n));
-        if("compatible".equals(e)||"unsupported".equals(e)) editor.putString(pkg+"."+f+".compat",e);
+        if("compatible".equals(e)||"unsupported".equals(e)) editor.putString(pkg+"."+f+".compat",e).putInt(pkg+"."+f+".compat.day",day);
         editor.apply();
     }
     static AdStatsSnapshot snapshot(Context c){return new AdStatsSnapshot(c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getAll(),day());}
@@ -109,8 +109,9 @@ final class AdRuntimeStats {
                 +(shown+reward+hidden+fallback+clicked>0?" · 展示 "+shown+" · 奖励回调 "+reward+" · 退出 "+hidden+" · 广告点击 "+clicked+" · 回退 "+fallback:"");
     }
     static String summary(Context c,String pkg,String f) {
-        String compat=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getString(pkg+"."+f+".compat","");
-        return ("compatible".equals(compat)?"已匹配接口":"unsupported".equals(compat)?"接口不兼容":"待检测")
+        AdStatsSnapshot snapshot=snapshot(c);
+        String compat=snapshot.compat(pkg,f);
+        return ("compatible".equals(compat)?"今日匹配接口":"unsupported".equals(compat)?"今日接口不兼容":snapshot.historicalCompat(pkg,f)?"历史有接口记录 · 今日待检测":"待检测")
                 +" · 今日请求 "+count(c,pkg,f,"requested")+" · 确认控件消失 "+count(c,pkg,f,"confirmed")
                 +(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(f)?" · 脚本过滤 ":" · 列表移除 ")+count(c,pkg,f,"filtered")+" · 回退 "+count(c,pkg,f,"fallback");
     }
