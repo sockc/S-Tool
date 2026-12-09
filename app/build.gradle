@@ -290,3 +290,10 @@ def restoreScopeVerify = tasks.register('verifyRestoreScopePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.RestoreScopePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn restoreScopeVerify }
+
+def adVisibilityVerify = tasks.register('verifyAdVisibilityLease', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.AdVisibilityLeaseTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adVisibilityVerify }

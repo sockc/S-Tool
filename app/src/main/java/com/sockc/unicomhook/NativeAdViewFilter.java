@@ -37,7 +37,7 @@ final class NativeAdViewFilter {
                         if(container.isInstance(p.thisObject))trackExternal((View)p.thisObject,()->false);
                     }
                     @Override protected void afterHookedMethod(MethodHookParam p){
-                        if(p.hasThrowable()||!container.isInstance(p.thisObject)||!ad.isInstance(p.args[0]))return;
+                        if(Looper.myLooper()!=Looper.getMainLooper()||p.hasThrowable()||!container.isInstance(p.thisObject)||!ad.isInstance(p.args[0]))return;
                         trackExternal((View)p.thisObject,()->true);
                     }
                 });found=true;
