@@ -68,9 +68,11 @@ final class KsFeedViewFilter {
         if(!hook(ad.getClass().getMethod("getFeedView",Context.class),new XC_MethodHook(){
             @Override protected void afterHookedMethod(MethodHookParam p){
                 try{
-                    if(p.hasThrowable()||!feed.isInstance(p.thisObject)||ads.get(p.thisObject)==null||!(p.getResult() instanceof View))return;
+                    if(p.hasThrowable()||!feed.isInstance(p.thisObject)||!(p.getResult() instanceof View))return;
                     View view=(View)p.getResult();
+                    // Even an unobserved ad can invalidate an older association.
                     if(!viewOwners.bind(view,p.thisObject)){fallback();return;}
+                    if(ads.get(p.thisObject)==null)return;
                     WeakReference<Object> owner=new WeakReference<>(p.thisObject);
                     WeakReference<View> target=new WeakReference<>(view);
                     sink.trackExternal(view,()->owner.get()!=null&&target.get()!=null&&viewOwners.owner(target.get())==owner.get()&&ads.get(owner.get())!=null);

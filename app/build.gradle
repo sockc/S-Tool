@@ -282,3 +282,10 @@ def configBackupVerify = tasks.register('verifyConfigBackupPolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.ConfigBackupPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn configBackupVerify }
+
+def restoreScopeVerify = tasks.register('verifyRestoreScopePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.RestoreScopePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn restoreScopeVerify }

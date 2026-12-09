@@ -438,6 +438,6 @@ GitHub Debug/Release 稳定签名使用：
 
 ## V1.6.8 快手模板信息流及恢复 Scope 核对（实验）
 - 快手联盟仅在单一已检测 SDK、Activity 生命周期保护已安装时，观察 loadConfigFeedAd / FeedAdListener.onFeedAdLoad，处理已观察的 KsFeedAd.getFeedView(Context) 返回的 View。使用有界弱身份记录、控件与广告对象唯一绑定；冲突时不再自动处理，原生列表/父容器、广告请求及回调不改。SDK 已初始化、混合SDK、自渲染、横幅与非模板渲染路径可能不支持。沿用信息流开关，非真机兼容承诺。
-- 已为 GONE 的信息流控件不再启动重试。恢复预览和成功后提示实际有效配置变化、待 Scope、连接未知与不可见/未安装应用；比较有效功能集合，包含全局开关间接影响。不自动申请或移除 Scope。保留所有原配置与 Airvoy 实现。
+- 穿山甲模板控件也新增唯一广告对象绑定检查，已为 GONE 的信息流控件不再启动重试；身份冲突仅阻止后续自动处理，不回溯恢复已隐藏的控件。恢复预览和成功后提示实际有效配置变化、待 Scope、连接未知与不可见/未安装应用；比较有效功能集合，包含全局开关间接影响。不自动申请或移除 Scope。保留所有原配置与 Airvoy 实现。
 - 未实现二次推广页自动关闭、快手横幅、原生下载拦截；未实机验收。
 - 快手公开 Android SDK 接入文档 §4.5：https://static.yximgs.com/udata/pkg/KS-Android-KSAdSDk/doc/4701b963d40a77bc0f45fd71d30b57da394.pdf 。

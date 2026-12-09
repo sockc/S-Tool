@@ -1,0 +1,59 @@
+name: Publish S Tool v1.6.8
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-v168.yml'
+permissions:
+  contents: write
+concurrency:
+  group: release-v1.6.8
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate version, release and signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          grep -F 'versionName "1.6.8"' app/build.gradle
+          grep -F 'versionCode 1680' app/build.gradle
+          if git ls-remote --exit-code --tags origin refs/tags/v1.6.8; then
+            echo "Tag already exists; refuse to overwrite"
+            exit 1
+          fi
+          test -n "$SIGNING_KEY_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Restore signing keystore
+        run: |
+          umask 077
+          echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/s-tool-release.jks"
+      - name: Verify policy and build signed release
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/s-tool-release.jks
+        run: gradle --no-daemon clean verifyMarketingPopupPolicy verifyTiktokFeedPolicy verifyHookDispatch verifyStabilityPolicy verifyNotificationPromptPolicy verifyHomeAppPolicy verifyFirewallPolicy verifyAppConfigPolicy verifyRewardedAdPolicy verifyAdLifecyclePolicy verifyWebAdPolicy verifyRewardListenerBinding verifyOrdinaryAdSession verifyAdNavigationPolicy verifyOrdinaryAdPreset verifyBatchDashboardPolicy verifyAdProtectionPolicy verifyAdRuntimeEfficiency verifyWarmSplashPolicy verifyAdScanBudget verifyAdLaunchDiagnosticPolicy verifyExpressAdStoragePolicy verifyConfigBackupPolicy verifyRestoreScopePolicy assembleRelease
+      - name: Publish APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/release/app-release.apk S-Tool-v1.6.8.apk
+          sha256sum S-Tool-v1.6.8.apk > S-Tool-SHA256.txt
+          gh release create v1.6.8 S-Tool-v1.6.8.apk S-Tool-SHA256.txt --target "$GITHUB_SHA" --title "S Tool v1.6.8" --notes "新增快手模板信息流实验适配、模板控件身份冲突保护及配置恢复Scope差异提示；沿用原开关，Airvoy不变，实机待验证。"
