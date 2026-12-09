@@ -91,15 +91,26 @@ public final class AppConfigActivity extends Activity {
     }
     private void addCapabilities(Map<String,?> values,String title,boolean tools){
         add(body,text(title,19,TEXT,true),16);LinearLayout c=card();
+        if(tools&&!OrdinaryAdPreset.capabilities(pkg).isEmpty()){
+            int total=OrdinaryAdPreset.capabilities(pkg).size();
+            int selected=OrdinaryAdPreset.selected(values,pkg),effective=OrdinaryAdPreset.effective(values,pkg);
+            add(c,text("普通去广告 · 已选 "+selected+"/"+total+" · 生效配置 "+effective+"/"+total,13,TEXT,true),0);
+            LinearLayout actions=row();
+            Button all=button("一键开启普通去广告"),off=button("关闭普通去广告");
+            all.setEnabled(bridge&&effective<total);off.setEnabled(bridge&&selected>0);
+            all.setOnClickListener(v->changeOrdinaryPreset(true));off.setOnClickListener(v->changeOrdinaryPreset(false));
+            actions.addView(all,new LinearLayout.LayoutParams(0,-2,1));actions.addView(off,new LinearLayout.LayoutParams(0,-2,1));add(c,actions,4);
+            add(c,text("仅批量设置下方普通广告项目；激励广告、通知引导、隐私、专项及断网保持独立。部分功能为实验性。",11,GRAY,false),4);
+        }
         for(String cap:FeatureRegistry.universalCapabilities()){
             if(cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+".")!=tools)continue;
             if(FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(cap)||FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS.equals(cap)
-                    ||"com.airvoy.airvoy".equals(pkg)&&(FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap)||FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(cap)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(cap)||FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(cap)))continue;
+                    ||"com.airvoy.airvoy".equals(pkg)&&(FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap)||FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(cap)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(cap)||FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(cap)||FeatureRegistry.UNIVERSAL_NATIVE_AD.equals(cap)))continue;
             String key=FeatureRegistry.universalAppKey(cap,pkg);boolean selected=HomeAppPolicy.enabled(values,key),global=AppConfigPolicy.globalEnabled(values,cap);
             String summary=FeatureRegistry.universalCapabilitySummary(cap);
             if(!global)summary+=" · 全局已关闭"+(selected?"（保留本应用选择）":"");
             add(c,switchRow(FeatureRegistry.universalCapabilityTitle(cap),summary,selected,bridge,on->changeUniversal(cap,on)),4);
-            if(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(cap)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(cap)||FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap))add(c,text(AdRuntimeStats.summary(this,pkg,cap),12,GRAY,false),2);
+            if(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(cap)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(cap)||FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap)||FeatureRegistry.UNIVERSAL_NATIVE_AD.equals(cap))add(c,text(AdRuntimeStats.summary(this,pkg,cap),12,GRAY,false),2);
             if(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(cap))add(c,text("今日商店重定向拦截 "+AdRuntimeStats.count(this,pkg,cap,"store_blocked")+" · APK 重定向拦截 "+AdRuntimeStats.count(this,pkg,cap,"apk_blocked")+" · 回退 "+AdRuntimeStats.count(this,pkg,cap,"fallback"),12,GRAY,false),2);
             if(selected&&!global){Button enable=button("启用全局并应用本项");enable.setEnabled(bridge);enable.setOnClickListener(v->confirmGlobal(cap));add(c,enable,0);}
         }add(body,c,8);
@@ -139,6 +150,12 @@ public final class AppConfigActivity extends Activity {
         Runnable apply=()->save(AppConfigPolicy.dedicatedChanges(pkg,f,key,on,true),on);
         if(AppConfigPolicy.shared(f))new AlertDialog.Builder(this).setTitle("修改共用专项？").setMessage("同时影响："+String.join("、",f.packages)).setNegativeButton("取消",(d,w)->render()).setPositiveButton("确认",(d,w)->apply.run()).setOnCancelListener(d->render()).show();
         else apply.run();
+    }
+    private void changeOrdinaryPreset(boolean on){
+        if(!bridge)return;
+        String message=on?"启用当前 APP 的全部普通通用广告功能（含实验功能）。若需打开全局开关，其他已选择相关功能的 APP 也可能恢复生效；不会修改其他 APP 的选择。":"仅关闭当前 APP 的普通通用广告选择；保留全局设置和其他应用配置。";
+        new AlertDialog.Builder(this).setTitle(on?"开启普通去广告？":"关闭普通去广告？").setMessage(message)
+                .setNegativeButton("取消",null).setPositiveButton("确认",(d,w)->save(OrdinaryAdPreset.changes(prefs.getAll(),pkg,on,true),on)).show();
     }
     private void changeUniversal(String cap,boolean on){
         if(on&&!AppConfigPolicy.globalEnabled(prefs.getAll(),cap)){confirmGlobal(cap);return;}

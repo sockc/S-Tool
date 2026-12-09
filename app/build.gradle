@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1580
-        versionName "1.5.8"
+        versionCode 1590
+        versionName "1.5.9"
     }
 
     buildTypes {
@@ -105,6 +105,8 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/RewardListenerBinding.java'),
             file('src/main/java/com/sockc/unicomhook/OrdinaryAdSession.java'),
             file('src/main/java/com/sockc/unicomhook/AdNavigationPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/OrdinaryAdPreset.java'),
+            file('src/main/java/com/sockc/unicomhook/AdViewRetryPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
@@ -205,3 +207,10 @@ def adNavigationVerify = tasks.register('verifyAdNavigationPolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.AdNavigationPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adNavigationVerify }
+
+def ordinaryPresetVerify = tasks.register('verifyOrdinaryAdPreset', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.OrdinaryAdPresetTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn ordinaryPresetVerify }

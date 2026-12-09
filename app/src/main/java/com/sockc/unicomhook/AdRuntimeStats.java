@@ -35,7 +35,7 @@ final class AdRuntimeStats {
         return FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(feature)||FeatureRegistry.UNIVERSAL_MARKETING_POPUP.equals(feature)
                 ||FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT.equals(feature)
                 ||FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(feature)
-                ||FeatureRegistry.UNIVERSAL_AD_BANNER.equals(feature)||FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(feature)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(feature)||FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(feature);
+                ||FeatureRegistry.UNIVERSAL_AD_BANNER.equals(feature)||FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(feature)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(feature)||FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(feature)||FeatureRegistry.UNIVERSAL_NATIVE_AD.equals(feature);
     }
     static synchronized void emit(String feature,String event,int count) {
         if(context==null||!allowed(packageName,feature,event)||count<=0) return;

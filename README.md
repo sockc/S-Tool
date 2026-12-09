@@ -375,3 +375,10 @@ GitHub Debug/Release 稳定签名使用：
 - 普通广告自动关闭使用单个有界重试任务，退出、暂停、用户输入、会话结束后取消；无障碍启用时放弃自动点击。广告跳转单独统计，不计入已关闭广告数量。不读取或保存链接、包名、奖励内容。
 - Airvoy 及既有配置、防火墙保持不变。二次推广页、通用信息流、更多国内横幅及原生跳转/下载仍未实现；新增能力未实机验证。
 - 参考：https://developer.android.com/reference/android/webkit/WebViewClient ；https://developer.android.com/distribute/marketing-tools/linking-to-google-play 。
+
+
+## V1.5.9 普通广告快捷配置与原生广告隐藏（实验）
+- 单 APP 一键开启或关闭七项普通通用广告能力；一次写入，确认后才启用必要全局开关，不修改其他 APP 的选择。激励广告、SDK 诊断、通知引导、隐私、专项、断网保持独立。开启全局开关可能恢复其他已选 APP 的功能，界面有明确提示。Airvoy 不参与快捷配置。
+- 新增默认关闭的原生信息流广告隐藏：仅识别 AdMob Legacy NativeAdView.setNativeAd 的实际绑定，隐藏 SDK 自有控件，不改列表数据、回调、广告加载结果或父容器。已知其他 SDK 混用时停用；新版 Next-gen 暂不适配；激励/普通全屏会话、SDK 广告窗口和无法识别的 Activity 不处理。可能留下外部列表占位；不是通用信息流数据过滤。
+- 原生广告重试单任务有界，控件 detach 后取消，弱引用不保留历史 View。尚未实机验证；二次推广页、更多国内横幅、原生 Intent/系统下载拦截及其他 SDK 信息流未实现。
+- 参考：https://developers.google.com/admob/android/reference/com/google/android/gms/ads/nativead/NativeAdView ；https://developers.google.com/admob/android/next-gen/reference/com/google/android/libraries/ads/mobile/sdk/nativead/NativeAdView 。
