@@ -31,6 +31,8 @@ final class HookConfig {
             String pkg=context.getPackageName();
             HookConfig existing=cached;
             if(existing!=null&&existing.ready()&&pkg.equals(cachedPackage))return existing;
+            // Do not expose an older package's snapshot to a no-context load while fetching.
+            cached=null;cachedPackage=null;
 
             Bundle providerValues =
                     loadFromProvider(

@@ -12,7 +12,7 @@ final class HookDispatchPolicy {
         return "com.sockc.unicomhook.HelloHook".equals(name)?POPUP:name;
     }
     static boolean eligible(String name,String pkg,String process){
-        return !POPUP.equals(delegate(name))||process==null||pkg.equals(process);
+        return pkg!=null&&(!POPUP.equals(delegate(name))||process==null||pkg.equals(process));
     }
     static final class Result{
         final boolean success;final String error;

@@ -106,8 +106,8 @@ public final class MainActivity extends Activity {
         @Override protected boolean removeEldestEntry(Map.Entry<String,Drawable.ConstantState> eldest){return size()>96;}
     };
     private final android.os.Handler uiHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable searchRefresh=()->{if(uiBuilt&&!isFinishing()&&!isDestroyed()&&currentPage==1)renderApps();};
-    private final Runnable scopeRefresh=()->{if(uiBuilt&&scopeListenerAdded&&!isFinishing()&&!isDestroyed())refreshSummary();};
+    private final Runnable searchRefresh=()->{if(this.uiBuilt&&!isFinishing()&&!isDestroyed()&&currentPage==1)renderApps();};
+    private final Runnable scopeRefresh=()->{if(this.uiBuilt&&this.scopeListenerAdded&&!isFinishing()&&!isDestroyed())refreshSummary();};
     private final Map<String,View> featureCards=new LinkedHashMap<>();
     private ScrollView appsScroll;
     private boolean uiBuilt, rendering, scopeListenerAdded;

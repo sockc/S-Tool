@@ -298,3 +298,10 @@ def adVisibilityVerify = tasks.register('verifyAdVisibilityLease', JavaExec) {
     mainClass.set('com.sockc.unicomhook.AdVisibilityLeaseTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adVisibilityVerify }
+
+def hookDispatchStabilityVerify = tasks.register('verifyHookDispatchStability', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.HookDispatchStabilityTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn hookDispatchStabilityVerify }
