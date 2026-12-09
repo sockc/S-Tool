@@ -34,6 +34,7 @@ final class OrdinaryAdEngine {
     private boolean ready;
     OrdinaryAdEngine(ClassLoader loader,boolean autoClose,boolean navigationGuard){this.loader=loader;this.autoClose=autoClose;this.navigationGuard=navigationGuard;}
     static boolean active(){return SESSION.active(SystemClock.elapsedRealtime());}
+    static boolean ownsWindow(Activity a){long now=SystemClock.elapsedRealtime();return SESSION.owns(SESSION.current(now),a,now);}
     private long now(){return SystemClock.elapsedRealtime();}
     private void emit(String event){AdRuntimeStats.emit(FEATURE,event,1);}
     private synchronized boolean hook(Method m,XC_MethodHook cb){

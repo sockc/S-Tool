@@ -126,7 +126,15 @@ public final class AppConfigActivity extends Activity {
         }
         add(c,text("今日真实奖励回调 "+AdRuntimeStats.count(this,pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,"reward_event")+" 次",13,TEXT,true),8);
         add(c,text(AdRuntimeStats.summary(this,pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE),12,GRAY,false),4);
-        int observed=AdRuntimeStats.snapshot(this).sdkObserved(pkg);
+        AdStatsSnapshot statusSnapshot=AdRuntimeStats.snapshot(this);
+        int observed=statusSnapshot.sdkObserved(pkg);
+        int matched=0,unsupported=0,processed=0;
+        for(String cap:OrdinaryAdPreset.capabilities(pkg)){
+            matched+=statusSnapshot.count(pkg,cap,"compatible")>0?1:0;
+            unsupported+=statusSnapshot.count(pkg,cap,"unsupported")>0?1:0;
+            processed+=statusSnapshot.count(pkg,cap,"confirmed")>0||statusSnapshot.count(pkg,cap,"filtered")>0?1:0;
+        }
+        add(c,text(AdProtectionPolicy.runtimeStatus(OrdinaryAdPreset.effective(values,pkg)>0||HomeAppPolicy.universalEnabled(values,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,pkg)||HomeAppPolicy.universalEnabled(values,FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS,pkg),ScopeServiceBridge.isInScope(pkg),ScopeServiceBridge.isConnected(),InjectionStatus.getLastInjectedAt(this,pkg),matched,unsupported,processed),12,GRAY,true),4);
         Button details=button("广告 SDK 诊断详情 · 今日识别/尝试 "+observed+" 类");
         details.setOnClickListener(v->{
             StringBuilder report=new StringBuilder();AdStatsSnapshot snapshot=AdRuntimeStats.snapshot(this);

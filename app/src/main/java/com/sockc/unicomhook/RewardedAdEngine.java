@@ -30,9 +30,14 @@ public final class RewardedAdEngine implements HookModule {
     // deliberately not eligible for an automated close.
     private final WeakIdentityRegistry<Long> listeners=new WeakIdentityRegistry<>(256);
     private final WeakIdentityRegistry<Boolean> loadListeners=new WeakIdentityRegistry<>(256);
-    private final WeakIdentityRegistry<Boolean> bannerTracked=new WeakIdentityRegistry<>(256);
-    private final WeakIdentityRegistry<Boolean> bannerReported=new WeakIdentityRegistry<>(256);
-    private final Set<View> bannerPending=Collections.newSetFromMap(new WeakHashMap<>());
+    private final WeakIdentityRegistry<BannerState> bannerStates=new WeakIdentityRegistry<>(256);
+    private static final class BannerState {
+        final WeakReference<View> view;
+        Runnable retry;int step;boolean reported;
+        BannerState(View v){view=new WeakReference<>(v);}
+    }
+    private Runnable rewardScan;
+    private boolean protectionOnly;
     private boolean lifecycleReady;
     private long scheduledToken;
     private boolean maxPresent,panglePresent,gdtPresent,ksPresent,mixedSdkPresent;
@@ -41,7 +46,14 @@ public final class RewardedAdEngine implements HookModule {
     private boolean closeEnabled,bannerEnabled,diagnostic,ordinaryEnabled,navEnabled,nativeEnabled;
     private ClassLoader loader;
     private static long now(){return SystemClock.elapsedRealtime();}
-    static boolean ordinaryProtected(){return guardEnabled&&(SESSION.active(now())||MaxRewardObserver.SESSION.active(now())||PangleRewardObserver.SESSION.active(now())||DomesticRewardObserver.GDT.active(now())||DomesticRewardObserver.KS.active(now()));}
+    private static volatile WeakReference<Activity> currentActivity=new WeakReference<>(null);
+    static boolean ordinaryProtected(){
+        if(!guardEnabled)return false;
+        long t=now();Activity a=currentActivity.get();
+        boolean observed=SESSION.active(t)||MaxRewardObserver.SESSION.active(t)||PangleRewardObserver.SESSION.active(t)||DomesticRewardObserver.GDT.active(t)||DomesticRewardObserver.KS.active(t);
+        boolean google=a!=null&&RewardedClosePolicy.googleAdWindow(a.getClass().getName());
+        return AdProtectionPolicy.protect(observed,google,OrdinaryAdEngine.active(),a!=null&&OrdinaryAdEngine.ownsWindow(a));
+    }
     @Override public synchronized void handleLoadPackage(LoadPackageParam p){
         if(installed)return;installed=true;loader=p.classLoader;
         HookConfig c=HookConfig.load();
@@ -51,7 +63,10 @@ public final class RewardedAdEngine implements HookModule {
         ordinaryEnabled=c.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN,p.packageName);
         navEnabled=c.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,p.packageName);
         nativeEnabled=c.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_NATIVE_AD,p.packageName);
-        guardEnabled=closeEnabled||bannerEnabled||diagnostic||ordinaryEnabled||navEnabled||nativeEnabled;
+        protectionOnly=c.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,p.packageName)
+                ||c.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_MARKETING_POPUP,p.packageName)
+                ||c.isUniversalAppEnabled(FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT,p.packageName);
+        guardEnabled=closeEnabled||bannerEnabled||diagnostic||ordinaryEnabled||navEnabled||nativeEnabled||protectionOnly;
         if(!guardEnabled)return;
         for(String[] sdk:AdSdkDetector.SDK){
             if(AdSdkDetector.detected(loader,sdk)){AdRuntimeStats.emit("sdk."+sdk[0],"detected",1);if("max".equals(sdk[0]))maxPresent=true;if("pangle".equals(sdk[0]))panglePresent=true;if("gdt".equals(sdk[0]))gdtPresent=true;if("ks".equals(sdk[0]))ksPresent=true;if(!"admob".equals(sdk[0]))mixedSdkPresent=true;}
@@ -61,13 +76,13 @@ public final class RewardedAdEngine implements HookModule {
         if(gdtPresent&&!new DomesticRewardObserver(loader,false).install())AdRuntimeStats.emit("sdk.gdt","adapter_fallback",1);
         if(ksPresent&&!new DomesticRewardObserver(loader,true).install())AdRuntimeStats.emit("sdk.ks","adapter_fallback",1);
         int load=0;
-        if(closeEnabled||bannerEnabled||diagnostic||ordinaryEnabled||navEnabled||nativeEnabled){
+        if(guardEnabled){
             try{installActivityHooks();lifecycleReady=true;}catch(Throwable t){fallback();}
             load+=installGoogleLoad("com.google.android.gms.ads.rewarded.RewardedAd");
             load+=installGoogleLoad("com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd");
         }
         // A load hook is not proof that the concrete show/reward listener matches.
-        if(load==0)AdRuntimeStats.emit(REWARD,"unsupported",1);
+        if(load==0&&(closeEnabled||diagnostic))AdRuntimeStats.emit(REWARD,"unsupported",1);
         if(bannerEnabled)installBanner();
         if(nativeEnabled){if(mixedSdkPresent)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_NATIVE_AD,"unsupported",1);else new NativeAdViewFilter().install(loader);}
         if((ordinaryEnabled||navEnabled)&&!new OrdinaryAdEngine(loader,ordinaryEnabled,navEnabled).install()){
@@ -140,7 +155,7 @@ public final class RewardedAdEngine implements HookModule {
                         if(!listeners.add(listener,t)){SESSION.invalidate(t);fallback();return;}
                     }
                     if(!observeReward(listener)){SESSION.invalidate(t);fallback();}
-                    else {AdRuntimeStats.emit("sdk.admob","installed",1);AdRuntimeStats.emit(REWARD,"compatible",1);}
+                    else {AdRuntimeStats.emit("sdk.admob","installed",1);if(closeEnabled||diagnostic)AdRuntimeStats.emit(REWARD,"compatible",1);}
                 }catch(Throwable t){fallback();}
             }
             @Override protected void afterHookedMethod(MethodHookParam p){
@@ -166,7 +181,8 @@ public final class RewardedAdEngine implements HookModule {
     private void installActivityHooks() throws Exception {
         boolean resumed=hook(Activity.class.getDeclaredMethod("onResume"),new XC_MethodHook(){
             @Override protected void afterHookedMethod(MethodHookParam p){
-                Activity a=(Activity)p.thisObject;foreground=new WeakReference<>(a);
+                if(p.hasThrowable())return;
+                Activity a=(Activity)p.thisObject;foreground=new WeakReference<>(a);currentActivity=new WeakReference<>(a);
                 if(RewardedClosePolicy.googleAdWindow(a.getClass().getName())){
                     long t=SESSION.current(now());if(t!=0&&SESSION.bindWindow(t,a,now())){windowToken=t;if(SESSION.hasReward(t,now()))main.post(()->schedule(t));}
                 }
@@ -176,26 +192,47 @@ public final class RewardedAdEngine implements HookModule {
             @Override protected void afterHookedMethod(MethodHookParam p){
                 Activity a=(Activity)p.thisObject;
                 if(SESSION.ownsWindow(windowToken,a,now()))SESSION.end(windowToken);
-                if(foreground.get()==a)foreground=new WeakReference<>(null);
+                if(foreground.get()==a){foreground=new WeakReference<>(null);cancelRewardScan();}
+                if(currentActivity.get()==a)currentActivity=new WeakReference<>(null);
             }
         });
         boolean paused=hook(Activity.class.getDeclaredMethod("onPause"),new XC_MethodHook(){
             @Override protected void afterHookedMethod(MethodHookParam p){
-                if(foreground.get()==p.thisObject)foreground=new WeakReference<>(null);
+                if(foreground.get()==p.thisObject){foreground=new WeakReference<>(null);cancelRewardScan();}
+                if(currentActivity.get()==p.thisObject)currentActivity=new WeakReference<>(null);
             }
         });
-        if(!resumed||!destroyed||!paused)throw new IllegalStateException("Activity hook not installed");
+        boolean touch=hook(Activity.class.getDeclaredMethod("dispatchTouchEvent",android.view.MotionEvent.class),new XC_MethodHook(){
+            @Override protected void beforeHookedMethod(MethodHookParam p){if(SESSION.ownsWindow(windowToken,p.thisObject,now())){SESSION.invalidate(windowToken);cancelRewardScan();}}
+        });
+        boolean key=hook(Activity.class.getDeclaredMethod("dispatchKeyEvent",android.view.KeyEvent.class),new XC_MethodHook(){
+            @Override protected void beforeHookedMethod(MethodHookParam p){if(SESSION.ownsWindow(windowToken,p.thisObject,now())){SESSION.invalidate(windowToken);cancelRewardScan();}}
+        });
+        if(!resumed||!destroyed||!paused||!touch||!key)throw new IllegalStateException("Activity hook not installed");
     }
+    private void cancelRewardScan(){if(rewardScan!=null){main.removeCallbacks(rewardScan);rewardScan=null;}}
     private void schedule(long token){
         if(!closeEnabled||!lifecycleReady||mixedSdkPresent||token!=windowToken||scheduledToken==token)return;
         Activity a=foreground.get();if(a==null||!RewardedClosePolicy.googleAdWindow(a.getClass().getName()))return;
-        scheduledToken=token;
-        WeakReference<Activity> ref=new WeakReference<>(a);
-        for(long delay:new long[]{250,750,1500,3000,5000,8000})main.postDelayed(()->attempt(token,ref.get()),delay);
+        cancelRewardScan();scheduledToken=token;
+        WeakReference<Activity> ref=new WeakReference<>(a);long[] times={250,750,1500,3000,5000,8000};
+        rewardScan=new Runnable(){int step;
+            @Override public void run(){
+                if(rewardScan!=this)return;
+                Activity current=ref.get();
+                if(current==null||foreground.get()!=current||!SESSION.canClose(token,current,now())){cancelRewardScan();return;}
+                attempt(token,current);
+                if(rewardScan!=this)return;
+                if(!SESSION.canClose(token,current,now())||++step>=times.length){cancelRewardScan();return;}
+                main.postDelayed(this,times[step]-times[step-1]);
+            }
+        };main.postDelayed(rewardScan,times[0]);
     }
     private void attempt(long token,Activity a){
         try{
             if(OrdinaryAdEngine.active()||mixedSdkPresent||MaxRewardObserver.SESSION.active(now())||PangleRewardObserver.SESSION.active(now())||a==null||foreground.get()!=a||!a.hasWindowFocus()||a.isFinishing()||a.isDestroyed()||!SESSION.canClose(token,a,now()))return;
+            android.view.accessibility.AccessibilityManager am=(android.view.accessibility.AccessibilityManager)a.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
+            if(am==null||am.isEnabled()){SESSION.invalidate(token);return;}
             View root=a.getWindow().getDecorView();if(root==null||!root.isShown())return;
             List<View> candidates=new ArrayList<>();int[] nodes={0};scan(root,candidates,nodes,0);
             if(nodes[0]>420||candidates.size()!=1)return;
@@ -297,27 +334,42 @@ public final class RewardedAdEngine implements HookModule {
     private void trackBanner(View v){
         WeakReference<View> ref=new WeakReference<>(v);
         main.post(()->{
-            View target=ref.get();if(target==null)return;
-            // One bounded retry sequence per load burst. A new load may trigger
-            // another sequence; counters count only the first confirmed hide.
-            if(bannerTracked.get(target)==null){
-                if(!bannerTracked.add(target,true))return;
-                target.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-                    @Override public void onViewAttachedToWindow(View view){hideBanner(view);}
-                    @Override public void onViewDetachedFromWindow(View view){}
-                });
-            }
-            hideBanner(target);
-            if(!bannerPending.add(target))return;
-            for(long delay:new long[]{250,750,1500,3000})main.postDelayed(()->{View current=ref.get();if(current!=null){hideBanner(current);if(delay==3000)bannerPending.remove(current);}},delay);
+            try{
+                View target=ref.get();if(target==null)return;
+                BannerState s=bannerStates.get(target);
+                if(s==null){
+                    s=new BannerState(target);if(!bannerStates.add(target,s))return;
+                    BannerState state=s;
+                    target.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+                        @Override public void onViewAttachedToWindow(View view){startBanner(state);}
+                        @Override public void onViewDetachedFromWindow(View view){cancelBanner(state);}
+                    });
+                }
+                startBanner(s);
+            }catch(Throwable ignored){AdRuntimeStats.emit(BANNER,"fallback",1);}
         });
     }
-    private void hideBanner(View v){
+    private void cancelBanner(BannerState s){if(s.retry!=null){main.removeCallbacks(s.retry);s.retry=null;}}
+    private void startBanner(BannerState s){
+        View v=s.view.get();if(v==null||!v.isAttachedToWindow())return;
+        if(hideBanner(s)){cancelBanner(s);return;}if(s.retry!=null)return;
+        s.step=0;s.retry=new Runnable(){
+            @Override public void run(){
+                if(s.retry!=this)return;
+                View current=s.view.get();
+                if(current==null||!current.isAttachedToWindow()||hideBanner(s)||++s.step>=AdViewRetryPolicy.count()){cancelBanner(s);return;}
+                main.postDelayed(this,AdViewRetryPolicy.delay(s.step));
+            }
+        };main.postDelayed(s.retry,AdViewRetryPolicy.delay(0));
+    }
+    private boolean hideBanner(BannerState s){
         try{
-            if(ordinaryProtected()||OrdinaryAdEngine.active()||!v.isAttachedToWindow()||!v.isShown()||v.getVisibility()!=View.VISIBLE)return;
+            View v=s.view.get();if(v==null)return true;
+            if(v.getVisibility()==View.GONE)return true;
+            if(ordinaryProtected()||OrdinaryAdEngine.active()||!v.isAttachedToWindow()||!v.isShown()||v.getVisibility()!=View.VISIBLE)return false;
             v.setVisibility(View.GONE);
-            if(bannerReported.get(v)==null&&bannerReported.add(v,true)){
-                AdRuntimeStats.emit(BANNER,"requested",1);
+            if(!s.reported){
+                s.reported=true;AdRuntimeStats.emit(BANNER,"requested",1);
                 WeakReference<View> ref=new WeakReference<>(v);
                 main.postDelayed(()->{
                     View current=ref.get();
@@ -325,6 +377,7 @@ public final class RewardedAdEngine implements HookModule {
                     else AdRuntimeStats.emit(BANNER,"fallback",1);
                 },400);
             }
-        }catch(Throwable ignored){AdRuntimeStats.emit(BANNER,"fallback",1);}
+            return true;
+        }catch(Throwable ignored){AdRuntimeStats.emit(BANNER,"fallback",1);return true;}
     }
 }
