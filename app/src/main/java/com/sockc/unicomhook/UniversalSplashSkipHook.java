@@ -69,10 +69,12 @@ public final class UniversalSplashSkipHook
                     false
             );
 
-    private final Map<Activity, Boolean> installedActivities =
-            Collections.synchronizedMap(
-                    new WeakHashMap<Activity, Boolean>()
-            );
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private ColdScanner scanner;
+    private java.lang.ref.WeakReference<Activity> foreground=new java.lang.ref.WeakReference<>(null);
+    private boolean ready;
+    private boolean userInput;
+    private final AdScanBudget budget=new AdScanBudget(processStartedAt,WINDOW_MS,150,40);
 
     private String packageName;
 
@@ -115,91 +117,30 @@ public final class UniversalSplashSkipHook
                         + SCORE_THRESHOLD
         );
 
-        XposedHelpers.findAndHookMethod(
-                Activity.class,
-                "onCreate",
-                Bundle.class,
-                new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(
-                            MethodHookParam param
-                    ) {
-                        Activity activity =
-                                (Activity)
-                                        param.thisObject;
-
-                        if (isTargetActivity(
-                                activity
-                        )) {
-                            installActivityScanner(
-                                    activity
-                            );
-                        }
-                    }
+        XposedHelpers.findAndHookMethod(Activity.class,"onResume",new XC_MethodHook(){
+            @Override protected void afterHookedMethod(MethodHookParam p){
+                if(!ready||p.hasThrowable())return;
+                Activity a=(Activity)p.thisObject;
+                if(!isTargetActivity(a))return;
+                stopScanner();foreground=new java.lang.ref.WeakReference<>(a);
+                installActivityScanner(a);
+            }
+        });
+        for(String name:new String[]{"onPause","onDestroy"}){
+            XposedHelpers.findAndHookMethod(Activity.class,name,new XC_MethodHook(){
+                @Override protected void beforeHookedMethod(MethodHookParam p){
+                    if(foreground.get()==p.thisObject){foreground.clear();stopScanner();}
                 }
-        );
-
-        XposedHelpers.findAndHookMethod(
-                Activity.class,
-                "onResume",
-                new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(
-                            MethodHookParam param
-                    ) {
-                        Activity activity =
-                                (Activity)
-                                        param.thisObject;
-
-                        if (!isTargetActivity(
-                                activity
-                        )) {
-                            return;
-                        }
-
-                        installActivityScanner(
-                                activity
-                        );
-                        scan(
-                                activity,
-                                "resume"
-                        );
-                    }
-                }
-        );
-
-        XposedHelpers.findAndHookMethod(
-                Activity.class,
-                "onWindowFocusChanged",
-                boolean.class,
-                new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(
-                            MethodHookParam param
-                    ) {
-                        if (param.args == null
-                                || param.args.length == 0
-                                || !Boolean.TRUE.equals(
-                                param.args[0]
-                        )) {
-                            return;
-                        }
-
-                        Activity activity =
-                                (Activity)
-                                        param.thisObject;
-
-                        if (isTargetActivity(
-                                activity
-                        )) {
-                            scan(
-                                    activity,
-                                    "focus"
-                            );
-                        }
-                    }
-                }
-        );
+            });
+        }
+        XposedHelpers.findAndHookMethod(Activity.class,"dispatchTouchEvent",android.view.MotionEvent.class,new XC_MethodHook(){
+            @Override protected void beforeHookedMethod(MethodHookParam p){if(foreground.get()==p.thisObject){userInput=true;budget.cancel();stopScanner();}}
+        });
+        XposedHelpers.findAndHookMethod(Activity.class,"dispatchKeyEvent",android.view.KeyEvent.class,new XC_MethodHook(){
+            @Override protected void beforeHookedMethod(MethodHookParam p){if(foreground.get()==p.thisObject){userInput=true;budget.cancel();stopScanner();}}
+        });
+        ready=true;
+        AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,"compatible",1);
     }
 
     private boolean shouldSkipProcess(
@@ -244,7 +185,7 @@ public final class UniversalSplashSkipHook
                 && !activity.isFinishing()
                 && !activity.isDestroyed()
                 && isWithinWindow()
-                && !clicked.get();
+                && !clicked.get()&&!userInput&&budget.active(SystemClock.elapsedRealtime());
     }
 
     private boolean isWithinWindow() {
@@ -253,105 +194,25 @@ public final class UniversalSplashSkipHook
                 <= WINDOW_MS;
     }
 
-    private void installActivityScanner(
-            final Activity activity
-    ) {
-        if (!isTargetActivity(
-                activity
-        )) {
-            return;
+    private void stopScanner(){if(scanner!=null){scanner.stop();scanner=null;}}
+    private void installActivityScanner(Activity activity){
+        if(!isTargetActivity(activity))return;
+        scanner=new ColdScanner(activity);handler.post(scanner);
+    }
+    private final class ColdScanner implements Runnable{
+        private final java.lang.ref.WeakReference<Activity> ref;
+        ColdScanner(Activity a){ref=new java.lang.ref.WeakReference<>(a);}
+        void stop(){handler.removeCallbacks(this);}
+        @Override public void run(){
+            if(scanner!=this)return;
+            Activity a=ref.get();
+            if(a==null||foreground.get()!=a||!isTargetActivity(a)){stopScanner();return;}
+            long now=SystemClock.elapsedRealtime();
+            if(a.hasWindowFocus()&&budget.claim(now))scan(a,"bounded");
+            if(scanner!=this)return;
+            if(!isTargetActivity(a)){stopScanner();return;}
+            handler.postDelayed(this,250L);
         }
-
-        synchronized (installedActivities) {
-            if (installedActivities.containsKey(
-                    activity
-            )) {
-                return;
-            }
-
-            installedActivities.put(
-                    activity,
-                    Boolean.TRUE
-            );
-        }
-
-        final View root =
-                activity.getWindow()
-                        .getDecorView();
-
-        if (root == null) {
-            return;
-        }
-
-        final ViewTreeObserver observer =
-                root.getViewTreeObserver();
-
-        final ViewTreeObserver.OnGlobalLayoutListener listener =
-                new ViewTreeObserver.OnGlobalLayoutListener() {
-                    @Override
-                    public void onGlobalLayout() {
-                        scan(
-                                activity,
-                                "layout"
-                        );
-                    }
-                };
-
-        if (observer != null
-                && observer.isAlive()) {
-            observer.addOnGlobalLayoutListener(
-                    listener
-            );
-        }
-
-        Handler handler =
-                new Handler(
-                        Looper.getMainLooper()
-                );
-
-        long[] delays =
-                new long[]{
-                        0L,
-                        80L,
-                        180L,
-                        350L,
-                        650L,
-                        1000L,
-                        1600L,
-                        2500L,
-                        4000L,
-                        6500L,
-                        9000L
-                };
-
-        for (long delay : delays) {
-            handler.postDelayed(
-                    () -> scan(
-                            activity,
-                            "delay:"
-                                    + delay
-                    ),
-                    delay
-            );
-        }
-
-        handler.postDelayed(
-                () -> {
-                    try {
-                        ViewTreeObserver current =
-                                root.getViewTreeObserver();
-
-                        if (current != null
-                                && current.isAlive()) {
-                            current.removeOnGlobalLayoutListener(
-                                    listener
-                            );
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                },
-                WINDOW_MS + 750L
-        );
     }
 
     private void scan(
@@ -364,6 +225,9 @@ public final class UniversalSplashSkipHook
             return;
         }
 
+        if(foreground.get()!=activity||!activity.hasWindowFocus()||OrdinaryAdEngine.active())return;
+        android.view.accessibility.AccessibilityManager am=(android.view.accessibility.AccessibilityManager)activity.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
+        if(am==null||am.isEnabled()){budget.cancel();stopScanner();return;}
         View root =
                 activity.getWindow()
                         .getDecorView();
@@ -412,9 +276,8 @@ public final class UniversalSplashSkipHook
         }
 
         if (!success) {
-            clicked.set(
-                    false
-            );
+            // No second automatic click after an uncertain native result.
+            AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,"fallback",1);
 
             XposedBridge.log(
                     TAG
@@ -429,13 +292,15 @@ public final class UniversalSplashSkipHook
         }
 
         AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,"requested",1);
-        Handler verifier = new Handler(Looper.getMainLooper());
-        verifier.postDelayed(() -> {
+        java.lang.ref.WeakReference<Activity> owner=new java.lang.ref.WeakReference<>(activity);
+        java.lang.ref.WeakReference<View> target=new java.lang.ref.WeakReference<>(best.clickTarget),sourceView=new java.lang.ref.WeakReference<>(best.sourceView);
+        int score=best.score;
+        handler.postDelayed(() -> {
             try {
-                if (activity.isFinishing() || activity.isDestroyed()
-                        || !best.clickTarget.isAttachedToWindow() || !best.clickTarget.isShown()
-                        || !best.sourceView.isShown()) {
-                    ConfigProvider.reportSplashSkip(activity, packageName, best.score);
+                Activity a=owner.get();View v=target.get(),src=sourceView.get();
+                if (a!=null&&(a.isFinishing() || a.isDestroyed()
+                        || (v!=null&&src!=null&&(!v.isAttachedToWindow() || !v.isShown())&&!src.isShown()))) {
+                    ConfigProvider.reportSplashSkip(a, packageName, score);
                     AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,"confirmed",1);
                 } else {
                     AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_SPLASH_SKIP,"fallback",1);
@@ -459,7 +324,7 @@ public final class UniversalSplashSkipHook
                 state
         );
 
-        return state.best;
+        return state.truncated||state.ambiguous?null:state.best;
     }
 
     private void collectCandidate(
@@ -468,12 +333,8 @@ public final class UniversalSplashSkipHook
             int depth,
             ScanState state
     ) {
-        if (view == null
-                || depth > 32
-                || state.nodes
-                >= MAX_SCAN_NODES) {
-            return;
-        }
+        if(view==null)return;
+        if(depth>32||state.nodes>=MAX_SCAN_NODES){state.truncated=true;return;}
 
         state.nodes++;
 
@@ -490,12 +351,9 @@ public final class UniversalSplashSkipHook
                         view
                 );
 
-        if (candidate != null
-                && (state.best == null
-                || candidate.score
-                > state.best.score)) {
-            state.best =
-                    candidate;
+        if(candidate!=null&&candidate.score>=SCORE_THRESHOLD&&candidate.strongSignal){
+            if(state.best!=null&&state.best.clickTarget!=candidate.clickTarget)state.ambiguous=true;
+            if(state.best==null||candidate.score>state.best.score)state.best=candidate;
         }
 
         if (view instanceof ViewGroup) {
@@ -514,6 +372,7 @@ public final class UniversalSplashSkipHook
 
                 if (state.nodes
                         >= MAX_SCAN_NODES) {
+                    if(i+1<group.getChildCount())state.truncated=true;
                     break;
                 }
             }
@@ -1026,6 +885,7 @@ public final class UniversalSplashSkipHook
 
     private static final class ScanState {
         int nodes;
+        boolean truncated,ambiguous;
         Candidate best;
     }
 

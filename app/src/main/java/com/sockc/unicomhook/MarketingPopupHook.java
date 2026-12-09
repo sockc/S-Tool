@@ -37,9 +37,8 @@ public final class MarketingPopupHook implements HookModule {
     private final Map<Activity, Session> sessions = new WeakHashMap<>();
     private final Map<View, Boolean> clicked = new WeakHashMap<>();
     private final Map<View, Long> attempts = new WeakHashMap<>();
-    private final Map<Object, Integer> presentations = new WeakHashMap<>();
-    private int sequence;
-    private String pkg;
+    private final Map<Object, Presentation> presentations = new WeakHashMap<>();
+     private String pkg;
     private boolean hello, specific, universal, notification;
     private HookConfig config;
 
@@ -81,6 +80,8 @@ public final class MarketingPopupHook implements HookModule {
                     guarded(() -> startActivity((Activity) p.thisObject));
                 }
             });
+            hooks += hook(Dialog.class,"dismiss",presentationStop());
+            hooks += hook(PopupWindow.class,"dismiss",presentationStop());
             hooks += hook(Activity.class, "onPause", activityStop());
             hooks += hook(Activity.class, "onDestroy", activityStop());
             if (hooks == 0) throw new IllegalStateException("No popup UI hooks installed");
@@ -133,25 +134,33 @@ public final class MarketingPopupHook implements HookModule {
         }
     }
 
+    private XC_MethodHook presentationStop(){return new XC_MethodHook(){
+        @Override protected void afterHookedMethod(MethodHookParam p){guarded(()->stopPresentation(p.thisObject));}
+    };}
+    private void stopPresentation(Object owner){Presentation old=presentations.remove(owner);if(old!=null)handler.removeCallbacks(old);}
     private void watchPresentation(Object owner, View root, String source) {
-        if (root == null || !pkg.equals(root.getContext().getPackageName())) return;
-        final int generation = ++sequence;
-        presentations.put(owner, generation);
-        WeakReference<Object> ownerRef = new WeakReference<>(owner);
-        WeakReference<View> rootRef = new WeakReference<>(root);
-        // Reset only on a fresh native show, allowing the same window to appear again.
+        if(root==null||!pkg.equals(root.getContext().getPackageName()))return;
+        stopPresentation(owner);
+        if(presentations.size()>=32)return;
         clicked.keySet().removeIf(v -> descendantOf(v, root));
         attempts.keySet().removeIf(v -> descendantOf(v, root));
-        for (long delay : new long[]{0, 100, 300, 700, 1500, 3000, 6000, 10000, 15000}) {
-            handler.postDelayed(() -> guarded(() -> {
-                Object o = ownerRef.get();
-                View r = rootRef.get();
-                if (o == null || r == null || !Integer.valueOf(generation).equals(presentations.get(o))) return;
-                if (o instanceof Dialog && !((Dialog)o).isShowing()) return;
-                if (o instanceof PopupWindow && !((PopupWindow)o).isShowing()) return;
-                scan(r, true, source);
-            }), delay);
-        }
+        Presentation task=new Presentation(owner,root,source);presentations.put(owner,task);handler.post(task);
+    }
+    private final class Presentation implements Runnable{
+        final WeakReference<Object> owner;final WeakReference<View> root;final String source;
+        final long[] delays={0,100,300,700,1500,3000,6000,10000,15000};
+        int step;
+        Presentation(Object o,View r,String source){owner=new WeakReference<>(o);root=new WeakReference<>(r);this.source=source;}
+        @Override public void run(){guarded(()->{
+            Object o=owner.get();View r=root.get();
+            if(o==null)return;
+            if(presentations.get(o)!=this)return;
+            if(r==null||(o instanceof Dialog&&!((Dialog)o).isShowing())||(o instanceof PopupWindow&&!((PopupWindow)o).isShowing())){stopPresentation(o);return;}
+            scan(r,true,source);
+            if(presentations.get(o)!=this)return;
+            if(Boolean.TRUE.equals(clicked.get(r))||++step>=delays.length){stopPresentation(o);return;}
+            handler.postDelayed(this,delays[step]-delays[step-1]);
+        });}
     }
 
     private void startActivity(Activity activity) {
@@ -210,7 +219,7 @@ public final class MarketingPopupHook implements HookModule {
     }
 
     private void scan(View root, boolean separateWindow, String source) {
-        if(RewardedAdEngine.ordinaryProtected())return;
+        if(RewardedAdEngine.ordinaryProtected()||OrdinaryAdEngine.active())return;
         clicked.keySet().removeIf(v -> v == null || !v.isAttachedToWindow() || !v.isShown());
         if (!visible(root) || (separateWindow && Boolean.TRUE.equals(clicked.get(root)))) return;
         if (!separateWindow) {
