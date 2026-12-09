@@ -77,10 +77,10 @@ final class WarmSplashHook {
             View v=found.get(0);
             if(!NativeCloseGuard.click(v)){AdRuntimeStats.emit(F,"fallback",1);return;}
             AdRuntimeStats.emit(F,"requested",1);
-            WeakReference<Activity> activity=new WeakReference<>(a);WeakReference<View> target=new WeakReference<>(v);
+            WeakReference<Activity> activity=new WeakReference<>(a);
             main.postDelayed(()->{
-                Activity cur=activity.get();View button=target.get();
-                if(cur!=null&&(cur.isFinishing()||cur.isDestroyed()||(button!=null&&(!button.isAttachedToWindow()||!button.isShown())))){
+                Activity cur=activity.get();
+                if(cur!=null&&(cur.isFinishing()||cur.isDestroyed())){
                     AdRuntimeStats.emit(F,"confirmed",1);AdRuntimeStats.emit(F,"warm_confirmed",1);
                 }else AdRuntimeStats.emit(F,"fallback",1);
             },400);

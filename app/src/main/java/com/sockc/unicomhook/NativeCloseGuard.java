@@ -13,7 +13,10 @@ final class NativeCloseGuard {
     }
     static boolean rewardClose(View view){return nativeClick(view);}
     private static boolean nativeClick(View view) {
-        if(view==null || !view.isShown() || !view.isEnabled() || !view.isClickable()) return false;
+        if(view==null||android.os.Looper.myLooper()!=android.os.Looper.getMainLooper())return false;
+        android.graphics.Rect bounds=new android.graphics.Rect();
+        if(!AdScanBudget.validClick(true,view.isAttachedToWindow(),view.isShown(),view.isEnabled(),view.isClickable(),
+                view.getGlobalVisibleRect(bounds)&&bounds.width()>0&&bounds.height()>0))return false;
         long now=SystemClock.elapsedRealtime();
         synchronized(recent) {
             Long last=recent.get(view);
