@@ -54,7 +54,7 @@ final class PangleExpressFilter {
             Class<?>[] params=contract.getParameterTypes();int index=-1;
             for(int i=0;i<params.length;i++)if(params[i]==listener){if(index!=-1){index=-2;break;}index=i;}
             if(index<0)continue;
-            final int at=index,format=ExpressAdIdentity.format(contract.getName());
+            final int at=index,format=params.length==2&&params[0]==slot&&params[1]==listener?ExpressAdIdentity.format(contract.getName()):ExpressAdIdentity.NONE;
             try{
                 boolean ok=hook(n.getClass().getMethod(contract.getName(),params),new XC_MethodHook(){
                     @Override protected void beforeHookedMethod(MethodHookParam p){
@@ -62,7 +62,7 @@ final class PangleExpressFilter {
                         try{
                             Object cb=p.args[at];
                             if(!identities.load(cb,format))return;
-                            observe(cb);
+                            if(!observe(cb)){disabled=true;fallback();}
                         }catch(Throwable ignored){fallback();}
                     }
                 });all&=ok;any|=ok&&format!=ExpressAdIdentity.NONE;
@@ -71,8 +71,8 @@ final class PangleExpressFilter {
         if(!all||!any){disabled=true;fallback();}
     }
     private volatile boolean disabled;
-    private void observe(Object cb)throws Exception{
-        if(!hook(cb.getClass().getMethod("onNativeExpressAdLoad",List.class),new XC_MethodHook(){
+    private boolean observe(Object cb)throws Exception{
+        return hook(cb.getClass().getMethod("onNativeExpressAdLoad",List.class),new XC_MethodHook(){
             @Override protected void beforeHookedMethod(MethodHookParam p){
                 if(disabled||!(p.args[0] instanceof List))return;
                 try{
@@ -80,7 +80,7 @@ final class PangleExpressFilter {
                     for(Object obj:list)if(ad.isInstance(obj)&&identities.bind(p.thisObject,obj))observeAd(obj);
                 }catch(Throwable ignored){fallback();}
             }
-        }))fallback();
+        });
     }
     private void observeAd(Object obj)throws Exception{
         if(!hook(obj.getClass().getMethod("getExpressAdView"),new XC_MethodHook(){

@@ -15,8 +15,9 @@ final class ExpressAdIdentity {
         return loads.add(listener,new Load(format))&&format!=NONE;
     }
     synchronized boolean bind(Object listener,Object ad){
-        Load l=loads.get(listener);if(l==null||l.invalid||l.format==NONE||ad==null)return false;
-        Ad old=ads.get(ad);
+        if(ad==null)return false;
+        Load l=loads.get(listener);Ad old=ads.get(ad);
+        if(l==null||l.invalid||l.format==NONE){if(old!=null)old.invalid=true;return false;}
         if(old!=null){if(old.listener.get()!=listener||old.format!=l.format){old.invalid=true;return false;}return !old.invalid;}
         return ads.add(ad,new Ad(listener,l.format));
     }
