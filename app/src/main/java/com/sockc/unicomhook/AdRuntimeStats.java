@@ -29,7 +29,7 @@ final class AdRuntimeStats {
                 ||"shown".equals(event)||"reward_event".equals(event)||"hidden".equals(event)||"adapter_fallback".equals(event)||"ad_clicked".equals(event)||"late_detected".equals(event));
         if("warm_confirmed".equals(event)||"protected_session".equals(event)||"ambiguous_ui".equals(event))return FeatureRegistry.UNIVERSAL_SPLASH_SKIP.equals(feature);
         if("reward_event".equals(event))return FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(feature);
-        if("store_blocked".equals(event)||"apk_blocked".equals(event))return FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(feature);
+        if("store_blocked".equals(event)||"apk_blocked".equals(event)||"native_store_launch".equals(event)||"native_apk_launch".equals(event)||"post_close_store_launch".equals(event)||"post_close_apk_launch".equals(event))return FeatureRegistry.UNIVERSAL_AD_NAV_GUARD.equals(feature);
         if(!("confirmed".equals(event)||"requested".equals(event)||"filtered".equals(event)
                 ||"compatible".equals(event)||"unsupported".equals(event)||"fallback".equals(event))) return false;
         if("taobao.cold_splash".equals(feature)||"taobao.warm_splash".equals(feature)) return "com.taobao.taobao".equals(pkg);
@@ -115,11 +115,7 @@ final class AdRuntimeStats {
     static long[] todayTotals(Context c){return totals(todayEntries(c));}
     static long[] totals(java.util.List<TodayEntry> entries){long[] totals=new long[4];for(TodayEntry e:entries)for(int i=0;i<4;i++)totals[i]+=e.counts[i];return totals;}
     static String sdkSummary(Context c,String pkg,String sdk){
-        int seen=count(c,pkg,"sdk."+sdk,"detected"),installed=count(c,pkg,"sdk."+sdk,"installed");
-        String f="sdk."+sdk;
-        int shown=count(c,pkg,f,"shown"),reward=count(c,pkg,f,"reward_event"),hidden=count(c,pkg,f,"hidden"),fallback=count(c,pkg,f,"adapter_fallback"),clicked=count(c,pkg,f,"ad_clicked");
-        return (installed>0?"今日匹配具体接口":seen>0?"今日检测到 SDK 类 · 尚无具体接口验证":"今日未检测")
-                +(shown+reward+hidden+fallback+clicked>0?" · 展示 "+shown+" · 奖励回调 "+reward+" · 退出 "+hidden+" · 广告点击 "+clicked+" · 回退 "+fallback:"");
+        return snapshot(c).sdkSummary(pkg,sdk);
     }
     static String summary(Context c,String pkg,String f) {
         return summary(snapshot(c),pkg,f);
