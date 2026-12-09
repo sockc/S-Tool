@@ -3,7 +3,7 @@ package com.sockc.unicomhook;
 /** Presence of a class is detection only, never proof that a runtime hook works. */
 final class AdSdkDetector {
     static final String[][] SDK={
-        {"admob","Google AdMob","com.google.android.gms.ads.rewarded.RewardedAd","com.google.android.gms.ads.AdView"},
+        {"admob","Google AdMob","com.google.android.gms.ads.rewarded.RewardedAd","com.google.android.gms.ads.AdView","com.google.android.gms.ads.nativead.NativeAdView","com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdView"},
         {"pangle","穿山甲 / Pangle","com.bytedance.sdk.openadsdk.TTRewardVideoAd","com.bytedance.sdk.openadsdk.api.reward.PAGRewardedAd","com.bytedance.sdk.openadsdk.api.banner.PAGBannerAd"},
         {"gdt","腾讯优量汇","com.qq.e.ads.rewardvideo.RewardVideoAD","com.qq.e.ads.banner2.UnifiedBannerView"},
         {"ks","快手联盟","com.kwad.sdk.api.KsRewardVideoAd"},

@@ -31,6 +31,7 @@ public final class FeatureRegistry {
     public static final String UNIVERSAL_MARKETING_POPUP =
             "universal_tools.marketing_popup";
     public static final String UNIVERSAL_NOTIFICATION_PROMPT = "universal_tools.notification_prompt";
+    public static final String UNIVERSAL_NATIVE_AD = "universal_tools.native_ad";
     public static final String UNIVERSAL_AD_NAV_GUARD = "universal_tools.ad_nav_guard";
     public static final String UNIVERSAL_ORDINARY_FULLSCREEN = "universal_tools.ordinary_fullscreen";
     public static final String UNIVERSAL_WEB_AD_FILTER = "universal_tools.web_ad_filter";
@@ -72,7 +73,8 @@ public final class FeatureRegistry {
                     UNIVERSAL_AD_DIAGNOSTICS,
                     UNIVERSAL_WEB_AD_FILTER,
                     UNIVERSAL_ORDINARY_FULLSCREEN,
-                    UNIVERSAL_AD_NAV_GUARD
+                    UNIVERSAL_AD_NAV_GUARD,
+                    UNIVERSAL_NATIVE_AD
             ));
 
     public static final class SubFeature {
@@ -292,7 +294,9 @@ public final class FeatureRegistry {
                                     sub(UNIVERSAL_ORDINARY_FULLSCREEN,"普通插页及开屏关闭（实验）",
                                             "仅 AdMob 普通插页/App Open 正常展示后明确的关闭按钮；不跳过倒计时或激励广告",false),
                                     sub(UNIVERSAL_AD_NAV_GUARD,"广告自动跳转保护（实验）",
-                                            "仅已识别 AdMob 普通广告中无手势的商店/直接 APK 重定向；不影响激励广告及普通页面",false)
+                                            "仅已识别 AdMob 普通广告中无手势的商店/直接 APK 重定向；不影响激励广告及普通页面",false),
+                                    sub(UNIVERSAL_NATIVE_AD,"原生信息流广告隐藏（实验）",
+                                            "仅 AdMob NativeAdView 已绑定广告控件，不删除列表或业务父容器",false)
                             )
                     ),
                     featureWithSubs(
@@ -710,7 +714,7 @@ public final class FeatureRegistry {
             return MARKETING_POPUP_APP_PREFIX;
         }
 
-        if (UNIVERSAL_AD_BANNER.equals(capabilityId)||UNIVERSAL_REWARDED_CLOSE.equals(capabilityId)||UNIVERSAL_AD_DIAGNOSTICS.equals(capabilityId)||UNIVERSAL_WEB_AD_FILTER.equals(capabilityId)||UNIVERSAL_ORDINARY_FULLSCREEN.equals(capabilityId)||UNIVERSAL_AD_NAV_GUARD.equals(capabilityId)) {
+        if (UNIVERSAL_AD_BANNER.equals(capabilityId)||UNIVERSAL_REWARDED_CLOSE.equals(capabilityId)||UNIVERSAL_AD_DIAGNOSTICS.equals(capabilityId)||UNIVERSAL_WEB_AD_FILTER.equals(capabilityId)||UNIVERSAL_ORDINARY_FULLSCREEN.equals(capabilityId)||UNIVERSAL_AD_NAV_GUARD.equals(capabilityId)||UNIVERSAL_NATIVE_AD.equals(capabilityId)) {
             return capabilityId+".app.";
         }
         if (UNIVERSAL_NOTIFICATION_PROMPT.equals(capabilityId)) {
