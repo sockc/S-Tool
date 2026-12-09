@@ -33,10 +33,12 @@ final class NativeAdViewFilter {
                 if(container==null||ad==null||!View.class.isAssignableFrom(container))continue;
                 Method bind=container.getMethod("setNativeAd",ad);
                 XposedBridge.hookMethod(bind,new XC_MethodHook(){
+                    @Override protected void beforeHookedMethod(MethodHookParam p){
+                        if(container.isInstance(p.thisObject))trackExternal((View)p.thisObject,()->false);
+                    }
                     @Override protected void afterHookedMethod(MethodHookParam p){
-                        if(p.hasThrowable()||!container.isInstance(p.thisObject)||!ad.isInstance(p.args[0]))return;
-                        WeakReference<View> ref=new WeakReference<>((View)p.thisObject);
-                        main.post(()->{View v=ref.get();if(v!=null)track(v,()->true);});
+                        if(Looper.myLooper()!=Looper.getMainLooper()||p.hasThrowable()||!container.isInstance(p.thisObject)||!ad.isInstance(p.args[0]))return;
+                        trackExternal((View)p.thisObject,()->true);
                     }
                 });found=true;
             }catch(Throwable ignored){}
@@ -45,17 +47,22 @@ final class NativeAdViewFilter {
     }
     void trackExternal(View v,java.util.function.BooleanSupplier valid){
         WeakReference<View> ref=new WeakReference<>(v);
-        main.post(()->{View current=ref.get();if(current!=null)track(current,valid);});
+        Runnable update=()->{View current=ref.get();if(current!=null)track(current,valid);};
+        if(Looper.myLooper()==Looper.getMainLooper())update.run();else main.post(update);
     }
     private void track(View v,java.util.function.BooleanSupplier valid){
         try{
             State s=states.get(v);
+            if(!valid.getAsBoolean()){
+                if(s!=null){s.valid=()->false;cancel(s);AdViewVisibility.restore(v);}
+                return;
+            }
             if(s==null){
                 s=new State(v);if(!states.add(v,s))return;
                 final State state=s;
                 s.listener=new View.OnAttachStateChangeListener(){
                     @Override public void onViewAttachedToWindow(View view){start(state);}
-                    @Override public void onViewDetachedFromWindow(View view){cancel(state);}
+                    @Override public void onViewDetachedFromWindow(View view){cancel(state);AdViewVisibility.restore(view);}
                 };
                 v.addOnAttachStateChangeListener(s.listener);
             }
@@ -82,14 +89,14 @@ final class NativeAdViewFilter {
     }
     private boolean hide(State s){
         try{
-            View v=s.view.get();if(v==null||s.valid==null||!s.valid.getAsBoolean()||RewardedAdEngine.lateSdkPresent())return true;
+            View v=s.view.get();if(v==null)return true;
+            if(s.valid==null||!s.valid.getAsBoolean()||RewardedAdEngine.lateSdkPresent()){AdViewVisibility.restore(v);return true;}
             if(v.getVisibility()==View.GONE)return true;
             Activity a=activity(v.getContext());
             if(a==null||a.isFinishing()||a.isDestroyed())return true;
             boolean full=RewardedClosePolicy.googleAdWindow(a.getClass().getName())||OrdinaryAdEngine.active();
             if(!AdViewRetryPolicy.mayHide(true,v.isAttachedToWindow(),v.isShown()&&v.getVisibility()==View.VISIBLE,full,RewardedAdEngine.ordinaryProtected()))return false;
-            v.setVisibility(View.GONE);
-            if(v.getVisibility()!=View.GONE){AdRuntimeStats.emit(FEATURE,"fallback",1);return true;}
+            if(!AdViewVisibility.hide(v)){AdRuntimeStats.emit(FEATURE,"fallback",1);return true;}
             if(!s.reported){s.reported=true;AdRuntimeStats.emit(FEATURE,"confirmed",1);}
             return true;
         }catch(Throwable ignored){AdRuntimeStats.emit(FEATURE,"fallback",1);return true;}

@@ -83,14 +83,19 @@ final class PangleExpressFilter {
             }
         });
     }
+    private void invalidateView(View v){
+        if(banner)banners.track(v,()->false);
+        if(feed)feeds.track(v,()->false);
+    }
     private void observeAd(Object obj)throws Exception{
         if(!hook(obj.getClass().getMethod("getExpressAdView"),new XC_MethodHook(){
             @Override protected void afterHookedMethod(MethodHookParam p){
-                if(disabled||p.hasThrowable()||!ad.isInstance(p.thisObject)||!(p.getResult() instanceof View))return;
+                if(p.hasThrowable()||!ad.isInstance(p.thisObject)||!(p.getResult() instanceof View))return;
                 View view=(View)p.getResult();
-                if(!viewOwners.bind(view,p.thisObject)){fallback();return;}
+                if(disabled){invalidateView(view);return;}
+                if(!viewOwners.bind(view,p.thisObject)){invalidateView(view);fallback();return;}
                 int f=identities.formatOf(p.thisObject);
-                if(f==ExpressAdIdentity.NONE)return;
+                if(f==ExpressAdIdentity.NONE){invalidateView(view);return;}
                 java.lang.ref.WeakReference<Object> owner=new java.lang.ref.WeakReference<>(p.thisObject);
                 java.lang.ref.WeakReference<View> target=new java.lang.ref.WeakReference<>(view);
                 java.util.function.BooleanSupplier valid=()->!disabled&&owner.get()!=null&&target.get()!=null&&viewOwners.owner(target.get())==owner.get()&&identities.formatOf(owner.get())==f;
