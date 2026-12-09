@@ -31,6 +31,7 @@ public final class FeatureRegistry {
     public static final String UNIVERSAL_MARKETING_POPUP =
             "universal_tools.marketing_popup";
     public static final String UNIVERSAL_NOTIFICATION_PROMPT = "universal_tools.notification_prompt";
+    public static final String UNIVERSAL_WEB_AD_FILTER = "universal_tools.web_ad_filter";
     public static final String UNIVERSAL_AD_BANNER = "universal_tools.ad_banner";
     public static final String UNIVERSAL_REWARDED_CLOSE = "universal_tools.rewarded_close";
     public static final String UNIVERSAL_AD_DIAGNOSTICS = "universal_tools.ad_diagnostics";
@@ -66,7 +67,8 @@ public final class FeatureRegistry {
                     UNIVERSAL_NOTIFICATION_PROMPT,
                     UNIVERSAL_AD_BANNER,
                     UNIVERSAL_REWARDED_CLOSE,
-                    UNIVERSAL_AD_DIAGNOSTICS
+                    UNIVERSAL_AD_DIAGNOSTICS,
+                    UNIVERSAL_WEB_AD_FILTER
             ));
 
     public static final class SubFeature {
@@ -280,7 +282,9 @@ public final class FeatureRegistry {
                                     sub(UNIVERSAL_REWARDED_CLOSE,"激励广告完成后关闭（实验）",
                                             "仅 AdMob 真实奖励回调后、同一广告窗口且唯一明确关闭控件；不跳过播放",false),
                                     sub(UNIVERSAL_AD_DIAGNOSTICS,"广告 SDK 诊断",
-                                            "检测 SDK 类、接口和真实回调；不独立执行广告关闭",false)
+                                            "检测 SDK 类、接口和真实回调；不独立执行广告关闭",false),
+                                    sub(UNIVERSAL_WEB_AD_FILTER,"WebView 广告脚本过滤（实验）",
+                                            "仅精确 HTTPS 广告脚本；原生广告 SDK、主页面和敏感业务页面不处理",false)
                             )
                     ),
                     featureWithSubs(
@@ -698,7 +702,7 @@ public final class FeatureRegistry {
             return MARKETING_POPUP_APP_PREFIX;
         }
 
-        if (UNIVERSAL_AD_BANNER.equals(capabilityId)||UNIVERSAL_REWARDED_CLOSE.equals(capabilityId)||UNIVERSAL_AD_DIAGNOSTICS.equals(capabilityId)) {
+        if (UNIVERSAL_AD_BANNER.equals(capabilityId)||UNIVERSAL_REWARDED_CLOSE.equals(capabilityId)||UNIVERSAL_AD_DIAGNOSTICS.equals(capabilityId)||UNIVERSAL_WEB_AD_FILTER.equals(capabilityId)) {
             return capabilityId+".app.";
         }
         if (UNIVERSAL_NOTIFICATION_PROMPT.equals(capabilityId)) {
