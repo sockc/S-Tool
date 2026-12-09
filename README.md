@@ -355,3 +355,9 @@ GitHub Debug/Release 稳定签名使用：
 - 穿山甲 TTRewardVideoAd 实验观察：从 getAdManager / createAdNative / loadRewardVideoAd 获取实际对象与已注册监听器，统计 onAdShow、有效基础奖励 onRewardArrived、onAdClose；不改回调及奖励；同一对象绑定，复用冲突回退。仅诊断和普通扫描保护，不自动关闭。PAG 国际版仍仅检测。
 - 检测到任一其他已知 SDK 时保守停止 AdMob 自动关闭。Airvoy 专项及原防火墙保持不变。优量汇、快手仍仅检测；自动下载、商店跳转、通用插页和信息流暂未实现。未完成真实设备兼容验证。
 - 参考 Android WebViewClient 官方文档：https://developer.android.com/reference/android/webkit/WebViewClient ；Google 官方广告脚本：https://developers.google.com/publisher-ads-audits/reference/audits/loads-ad-tag-over-https ；穿山甲官方激励视频文档：https://www.csjdeveloper.com/supportcenter/5399 。
+
+
+## V1.5.6 国内广告 SDK 生命周期诊断（实验）
+- 优量汇 RewardVideoAD 构造参数中已注册监听器，观察 onADShow / onReward(Map) / onADClose / onADClick。快手 KsAdSDK / KsLoadManager / KsRewardVideoAd 动态观察 onVideoPlayStart / onRewardVerify / onPageDismiss / onAdClicked。只接受具体 SDK 接口和唯一监听器绑定；未知版本、重复及跨对象复用不推断奖励。回调不读取奖励 Map 内容，不修改原始结果。快手再次观看、深度奖励等分阶段回调未适配。
+- 新增弱身份绑定测试及分 SDK 会话保护；诊断详情集中在 APP 激励广告配置页，不再默认展开全部八类 SDK。明确广告点击仅计数，不判定为商店跳转或下载。
+- 仍为实验性：无设备验证；国内 SDK 不自动关闭；自动下载/商店跳转、通用插页/信息流、二次推广页拦截仍未完成。Airvoy 源码、原功能开关和防火墙不变。
