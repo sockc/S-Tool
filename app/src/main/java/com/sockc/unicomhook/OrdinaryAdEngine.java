@@ -103,7 +103,7 @@ final class OrdinaryAdEngine {
                     if(!callbackType.isInstance(cb))return;
                     long t=SESSION.start(cb,host,now());started.set(t);
                     if(!callbacks.add(cb,t)||!observeCallback(cb)){SESSION.invalidate(t);emit("fallback");}
-                    else emit("compatible");
+                    else if(autoClose)emit("compatible");
                 }catch(Throwable ignored){emit("fallback");}
             }
             @Override protected void afterHookedMethod(MethodHookParam p){

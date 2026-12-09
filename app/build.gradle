@@ -198,3 +198,10 @@ def ordinaryAdVerify = tasks.register('verifyOrdinaryAdSession', JavaExec) {
     mainClass.set('com.sockc.unicomhook.OrdinaryAdSessionTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn ordinaryAdVerify }
+
+def adNavigationVerify = tasks.register('verifyAdNavigationPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.AdNavigationPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adNavigationVerify }
