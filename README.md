@@ -341,3 +341,10 @@ GitHub Debug/Release 稳定签名使用：
 - AdMob 动态观察具体 load callback、show 与真实 OnUserEarnedRewardListener；同一 SDK 广告 Activity、明确唯一关闭控件、一次原生点击及结果核对。重叠会话、重复监听器、无法匹配、过期和异常均不自动关闭。普通通用开屏/营销/通知扫描在已识别会话期间暂停；不保证未知 SDK 或旧专项 Hook 的隔离。
 - AdMob / Pangle / GDT / KS / MAX / Unity / ironSource / 百度类存在性检测；仅 AdMob 有实验性运行时适配，检测不等于兼容。奖励回调不代表服务器到账。
 - 未实现：其他 SDK 的实际关闭适配、推广页二次关闭、自动商店跳转/下载拦截、通用信息流/全屏插页/域名及 WebView 过滤。无可靠区分用户主动操作的证据时不拦截。所有新增能力需实机验收；不伪造奖励、改变倒计时或拦截验证。
+
+
+## V1.5.4 广告生命周期优化（实验）
+- 广告及回调身份表改用有上限的弱引用，避免强持有大量历史回调；不淘汰仍存活的对象。回调复用仍保守拒绝自动关闭。AdMob 支持奖励回调早于窗口绑定的情况，暂停 Activity 不再作为可点击窗口。
+- 按 MAX 官方 Android 激励接口观察 onAdDisplayed / onUserRewarded / onAdHidden；只接受真实 REWARDED 格式、同一广告和已观察监听器。仅诊断与普通扫描保护，不自动关闭 MAX；检测到 MAX 时保守禁用 AdMob 自动关闭，避免聚合会话冲突。
+- 原生横幅增加 MAX BANNER/MREC/LEADER 实验适配；AdMob 横幅在 attach 或有限重试时处理，防止首次未挂载漏处理。只隐藏具体 SDK View，不修改广告请求或回调。
+- Airvoy 保持不变。新增能力仍默认关闭且沿用原有逐应用开关；未实机验证。商店/下载拦截、通用域名/信息流等未实现。MAX 参考：https://support.applovin.com/en/max/android/ad-formats/rewarded-ads ；Google 参考：https://developers.google.com/admob/android/banner 。
