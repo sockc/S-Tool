@@ -26,7 +26,7 @@ final class NativeAdViewFilter {
     }
     boolean install(ClassLoader loader){
         boolean found=false;
-        for(String prefix:new String[]{"com.google.android.gms.ads.nativead.","com.google.android.libraries.ads.mobile.sdk.nativead."}){
+        for(String prefix:new String[]{"com.google.android.gms.ads.nativead."}){
             try{
                 Class<?> container=AdSdkDetector.find(loader,prefix+"NativeAdView"),ad=AdSdkDetector.find(loader,prefix+"NativeAd");
                 if(container==null||ad==null||!View.class.isAssignableFrom(container))continue;
@@ -60,7 +60,7 @@ final class NativeAdViewFilter {
     private void cancel(State s){if(s.retry!=null){main.removeCallbacks(s.retry);s.retry=null;}}
     private void start(State s){
         View v=s.view.get();if(v==null||!v.isAttachedToWindow())return;
-        if(hide(s)||s.retry!=null)return;
+        if(hide(s)){cancel(s);return;}if(s.retry!=null)return;
         s.step=0;
         s.retry=new Runnable(){
             @Override public void run(){
