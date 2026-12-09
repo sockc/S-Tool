@@ -313,8 +313,20 @@ public final class MainActivity extends Activity {
             });
         },"S-Tool-ConfigBackup").start();
     }
+    private RestoreScopePolicy.Result restoreScopeImpact(Map<String,?> before,Map<String,Boolean> delta){
+        reloadInstalledApps();Set<String> installed=new HashSet<>(),scope=new HashSet<>();
+        boolean connected=ScopeServiceBridge.isConnected();
+        for(ApplicationInfo a:installedApps){installed.add(a.packageName);if(connected&&ScopeServiceBridge.isInScope(a.packageName))scope.add(a.packageName);}
+        return RestoreScopePolicy.compare(before,delta,installed,scope,connected);
+    }
+    private String restoreScopeSummary(RestoreScopePolicy.Result r){
+        StringBuilder b=new StringBuilder("实际生效配置变化涉及 ").append(r.changed.size()).append(" 个应用。\n待 Scope ").append(r.pending.size()).append(" · 未连接/无法核对 ").append(r.unknown.size()).append(" · 当前不可见或未安装 ").append(r.missing.size()).append("。");
+        int count=0;for(String pkg:r.pending){if(count++>=5){b.append("\n其余待授权应用请到应用管理查看。");break;}b.append("\n待授权：").append(appLabels.getOrDefault(pkg,pkg));}
+        return b.toString();
+    }
     private void previewConfigRestore(Map<String,Boolean> imported){
-        Map<String,Boolean> changes=ConfigBackupPolicy.changes(preferences.getAll(),imported);
+        Map<String,?> before=preferences.getAll();
+        Map<String,Boolean> changes=ConfigBackupPolicy.changes(before,imported);
         if(changes.isEmpty()){Toast.makeText(this,"备份与当前配置一致，无需恢复",Toast.LENGTH_LONG).show();return;}
         int enabled=0;for(boolean value:changes.values())if(value)enabled++;
         StringBuilder message=new StringBuilder("文件包含 ").append(imported.size()).append(" 项，实际变更 ").append(changes.size()).append(" 项（开启 ").append(enabled).append("，关闭 ").append(changes.size()-enabled).append("）。\n全局/专项开关变更 ").append(ConfigBackupPolicy.globalChanges(changes)).append(" 项；逐应用变更涉及 ").append(ConfigBackupPolicy.affectedPackages(changes).size()).append(" 个包。\n\n");
@@ -322,15 +334,19 @@ public final class MainActivity extends Activity {
             if(shown++>=12){message.append("其余 ").append(changes.size()-12).append(" 项变更未展开。\n");break;}
             message.append(item.getKey()).append(item.getValue()?"：开启":"：关闭").append('\n');
         }
+        message.append("\n").append(restoreScopeSummary(restoreScopeImpact(before,changes))).append("\n");
         message.append("\n合并恢复：未包含的配置保留。全局开关可能影响其他应用；不会申请或移除 Scope、修改断网、短信内容、统计或迁移标记。请重启目标 APP。");
         new AlertDialog.Builder(this).setTitle("确认恢复功能配置？").setMessage(message.toString()).setNegativeButton("取消",null).setPositiveButton("确认恢复",(d,w)->{
             if(!crossProcessAvailable)return;
-            if(!changes.equals(ConfigBackupPolicy.changes(preferences.getAll(),imported))){previewConfigRestore(imported);return;}
+            Map<String,?> latest=preferences.getAll();
+            if(!changes.equals(ConfigBackupPolicy.changes(latest,imported))){previewConfigRestore(imported);return;}
+            RestoreScopePolicy.Result impact=restoreScopeImpact(latest,changes);
             SharedPreferences.Editor edit=preferences.edit();
             for(Map.Entry<String,Boolean> item:changes.entrySet())edit.putBoolean(item.getKey(),item.getValue());
             boolean ok=edit.putLong(FeaturePrefs.KEY_LAST_CHANGED_AT,System.currentTimeMillis()).commit();
             refreshSummary();refreshUniversalMenuStatuses();refreshSmsNotificationStatus();
-            Toast.makeText(this,ok?"配置已恢复，请核对 Scope 并重启目标应用":"保存失败，请核对当前配置",Toast.LENGTH_LONG).show();
+            if(ok)new AlertDialog.Builder(this).setTitle("配置已恢复").setMessage(restoreScopeSummary(impact)+"\n\n不会自动申请或移除 Scope。请重启涉及的目标 APP；配置变更不代表 Hook 已注入或广告已处理。").setPositiveButton("关闭",null).show();
+            else Toast.makeText(this,"保存失败，请核对当前配置",Toast.LENGTH_LONG).show();
         }).show();
     }
     private void reloadInstalledApps(){

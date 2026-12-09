@@ -99,7 +99,11 @@ public final class RewardedAdEngine implements HookModule {
             if(!new PangleExpressFilter(loader,bannerEnabled,nativeEnabled,this::trackBanner,nativeFilter::trackExternal).install()){
                 if(nativeEnabled)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_NATIVE_AD,"unsupported",1);
             }
-        }else if(nativeEnabled&&mixedSdkPresent)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_NATIVE_AD,"unsupported",1);
+        }else if(nativeEnabled&&mixedSdkPresent){
+            boolean ksOnly=ksPresent;
+            for(String[] sdk:AdSdkDetector.SDK)if(!"ks".equals(sdk[0])&&lateProbe.seen(sdk[0]))ksOnly=false;
+            if(!ksOnly||!lifecycleReady||!new KsFeedViewFilter(loader,nativeFilter).install())AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_NATIVE_AD,"unsupported",1);
+        }
         if((ordinaryEnabled||navEnabled)&&!new OrdinaryAdEngine(loader,ordinaryEnabled,navEnabled).install()){
             if(ordinaryEnabled)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN,"unsupported",1);
             if(navEnabled)AdRuntimeStats.emit(FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,"unsupported",1);
