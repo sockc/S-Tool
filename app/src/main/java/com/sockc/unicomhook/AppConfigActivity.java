@@ -114,8 +114,18 @@ public final class AppConfigActivity extends Activity {
         }
         add(c,text("今日真实奖励回调 "+AdRuntimeStats.count(this,pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,"reward_event")+" 次",13,TEXT,true),8);
         add(c,text(AdRuntimeStats.summary(this,pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE),12,GRAY,false),4);
-        for(String[] sdk:AdSdkDetector.SDK)add(c,text(sdk[1]+"："+AdRuntimeStats.sdkSummary(this,pkg,sdk[0]),12,GRAY,false),4);
-        add(c,text("AdMob 实验性自动关闭；检测到其他广告 SDK 时保守停用。MAX 和穿山甲 TTRewardVideoAd 支持真实展示、奖励与退出诊断及会话保护（实验）。奖励回调不代表已到账；其他 SDK 仅类检测，推广页、商店及下载拦截暂未启用。",12,WARN,false),8);
+        int observed=0;
+        for(String[] sdk:AdSdkDetector.SDK){
+            String f="sdk."+sdk[0];
+            if(AdRuntimeStats.count(this,pkg,f,"detected")>0||AdRuntimeStats.count(this,pkg,f,"installed")>0||AdRuntimeStats.count(this,pkg,f,"adapter_fallback")>0)observed++;
+        }
+        Button details=button("广告 SDK 诊断详情 · 今日识别/尝试 "+observed+" 类");
+        details.setOnClickListener(v->{
+            StringBuilder report=new StringBuilder();
+            for(String[] sdk:AdSdkDetector.SDK)report.append(sdk[1]).append("：").append(AdRuntimeStats.sdkSummary(this,pkg,sdk[0])).append("\n\n");
+            new AlertDialog.Builder(this).setTitle("广告 SDK 运行诊断").setMessage(report.toString().trim()).setPositiveButton("关闭",null).show();
+        });add(c,details,6);
+        add(c,text("AdMob 实验性自动关闭；检测到其他广告 SDK 时保守停用。MAX、穿山甲、优量汇及快手支持实验性生命周期诊断；优量汇、快手额外记录明确广告点击回调。奖励回调不代表已到账；推广页、商店及下载拦截暂未启用。",12,WARN,false),8);
         add(body,c,8);
     }
     interface Change{void set(boolean on);}

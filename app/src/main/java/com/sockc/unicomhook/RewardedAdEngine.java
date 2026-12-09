@@ -35,13 +35,13 @@ public final class RewardedAdEngine implements HookModule {
     private final Set<View> bannerPending=Collections.newSetFromMap(new WeakHashMap<>());
     private boolean lifecycleReady;
     private long scheduledToken;
-    private boolean maxPresent,panglePresent,mixedSdkPresent;
+    private boolean maxPresent,panglePresent,gdtPresent,ksPresent,mixedSdkPresent;
     private volatile WeakReference<Activity> foreground=new WeakReference<>(null);
     private volatile long windowToken;
     private boolean closeEnabled,bannerEnabled,diagnostic;
     private ClassLoader loader;
     private static long now(){return SystemClock.elapsedRealtime();}
-    static boolean ordinaryProtected(){return guardEnabled&&(SESSION.active(now())||MaxRewardObserver.SESSION.active(now())||PangleRewardObserver.SESSION.active(now()));}
+    static boolean ordinaryProtected(){return guardEnabled&&(SESSION.active(now())||MaxRewardObserver.SESSION.active(now())||PangleRewardObserver.SESSION.active(now())||DomesticRewardObserver.GDT.active(now())||DomesticRewardObserver.KS.active(now()));}
     @Override public synchronized void handleLoadPackage(LoadPackageParam p){
         if(installed)return;installed=true;loader=p.classLoader;
         HookConfig c=HookConfig.load();
@@ -51,10 +51,12 @@ public final class RewardedAdEngine implements HookModule {
         guardEnabled=closeEnabled||bannerEnabled||diagnostic;
         if(!guardEnabled)return;
         for(String[] sdk:AdSdkDetector.SDK){
-            if(AdSdkDetector.detected(loader,sdk)){AdRuntimeStats.emit("sdk."+sdk[0],"detected",1);if("max".equals(sdk[0]))maxPresent=true;if("pangle".equals(sdk[0]))panglePresent=true;if(!"admob".equals(sdk[0]))mixedSdkPresent=true;}
+            if(AdSdkDetector.detected(loader,sdk)){AdRuntimeStats.emit("sdk."+sdk[0],"detected",1);if("max".equals(sdk[0]))maxPresent=true;if("pangle".equals(sdk[0]))panglePresent=true;if("gdt".equals(sdk[0]))gdtPresent=true;if("ks".equals(sdk[0]))ksPresent=true;if(!"admob".equals(sdk[0]))mixedSdkPresent=true;}
         }
         if(maxPresent&&!new MaxRewardObserver(loader).install())AdRuntimeStats.emit("sdk.max","adapter_fallback",1);
         if(panglePresent&&!new PangleRewardObserver(loader).install())AdRuntimeStats.emit("sdk.pangle","adapter_fallback",1);
+        if(gdtPresent&&!new DomesticRewardObserver(loader,false).install())AdRuntimeStats.emit("sdk.gdt","adapter_fallback",1);
+        if(ksPresent&&!new DomesticRewardObserver(loader,true).install())AdRuntimeStats.emit("sdk.ks","adapter_fallback",1);
         int load=0;
         if(closeEnabled||bannerEnabled||diagnostic){
             try{installActivityHooks();lifecycleReady=true;}catch(Throwable t){fallback();}
