@@ -14,6 +14,34 @@ import java.util.concurrent.locks.ReentrantLock;
 final class RootNetworkFirewall {
     private static final String PREF="s_tool_network_firewall_v1";
     static final ReentrantLock LOCK=new ReentrantLock();
+    private static volatile FirewallPolicy.Snapshot lastVerified;
+    static FirewallPolicy.Snapshot cached(){return lastVerified;}
+    static boolean verifiedBlocked(Context c,ApplicationInfo a){
+        FirewallPolicy.Snapshot s=lastVerified;
+        return s!=null&&s.blocked(a.uid)&&owned(c,a.uid,a.packageName)&&eligible(c,a);
+    }
+    static FirewallPolicy.Snapshot inspect()throws Exception{
+        LOCK.lock();
+        try{lastVerified=null;return lastVerified=FirewallPolicy.read(BACKEND);}
+        finally{LOCK.unlock();}
+    }
+    static FirewallPolicy.Snapshot setForApp(Context c,String pkg,int uid,boolean block)throws Exception{
+        LOCK.lock();
+        try{
+            ApplicationInfo a=c.getPackageManager().getApplicationInfo(pkg,0);
+            if(a.uid!=uid||!eligible(c,a))throw new IOException("应用 UID 已变化或受保护");
+            FirewallPolicy.Snapshot before=inspect();
+            if(before.any(uid)&&!owned(c,uid,pkg))throw new IOException("规则归属不明，请使用防火墙总恢复");
+            return set(c,pkg,uid,block);
+        }finally{LOCK.unlock();}
+    }
+    static void restart(Context c,String pkg,int uid)throws Exception{
+        if(!AppConfigPolicy.validPackage(pkg)||pkg.equals(c.getPackageName()))throw new IOException("不允许重启该应用");
+        ApplicationInfo a=c.getPackageManager().getApplicationInfo(pkg,0);
+        int user=android.os.Process.myUid()/100000;
+        if(a.uid!=uid||uid/100000!=user||!eligible(c,a))throw new IOException("仅支持当前用户的独立非系统应用");
+        root("/system/bin/am force-stop --user "+user+" "+pkg,12);
+    }
     static final FirewallPolicy.Backend BACKEND=(family,args)->{
         if(!"iptables".equals(family)&&!"ip6tables".equals(family))throw new IllegalArgumentException();
         return root("/system/bin/"+family+" -w 3 -t filter "+args,12);
@@ -46,6 +74,7 @@ final class RootNetworkFirewall {
     static FirewallPolicy.Snapshot refresh(Context c)throws Exception{
         LOCK.lock();
         try{
+            lastVerified=null;
             FirewallPolicy.Snapshot state=FirewallPolicy.read(BACKEND);
             // Discard stale managed entries on uninstall / UID reassignment, never
             // blindly apply stored UIDs after reboot. Rules are the source of truth.
@@ -59,12 +88,13 @@ final class RootNetworkFirewall {
                 if(state.any(uid)&&!valid)state=FirewallPolicy.change(BACKEND,uid,false);
                 if(!state.any(uid))prefs(c).edit().remove(e.getKey()).commit();
             }
-            return state;
+            return lastVerified=state;
         }finally{LOCK.unlock();}
     }
     static FirewallPolicy.Snapshot set(Context c,String pkg,int uid,boolean block)throws Exception{
         LOCK.lock();
         try{
+            lastVerified=null;
             if(block){
                 ApplicationInfo a=c.getPackageManager().getApplicationInfo(pkg,0);
                 if(a.uid!=uid||!eligible(c,a))throw new IOException("应用 UID 已变化或属于受保护应用");
@@ -72,12 +102,12 @@ final class RootNetworkFirewall {
             }
             FirewallPolicy.Snapshot state=FirewallPolicy.change(BACKEND,uid,block);
             if(!block)prefs(c).edit().remove(String.valueOf(uid)).commit();
-            return state;
+            return lastVerified=state;
         }finally{LOCK.unlock();}
     }
     static FirewallPolicy.Snapshot clear(Context c)throws Exception{
         LOCK.lock();
-        try{FirewallPolicy.clear(BACKEND);FirewallPolicy.Snapshot s=FirewallPolicy.read(BACKEND);prefs(c).edit().clear().commit();return s;}
+        try{lastVerified=null;FirewallPolicy.clear(BACKEND);FirewallPolicy.Snapshot s=FirewallPolicy.read(BACKEND);prefs(c).edit().clear().commit();return lastVerified=s;}
         finally{LOCK.unlock();}
     }
     static boolean owned(Context c,int uid,String pkg){return FirewallPolicy.safeUid(uid)&&pkg!=null&&pkg.equals(prefs(c).getString(String.valueOf(uid),null));}
@@ -85,6 +115,7 @@ final class RootNetworkFirewall {
         if(!owned(c,uid,pkg)||!LOCK.tryLock())return;
         try{
             if(!owned(c,uid,pkg))return;
+            lastVerified=null;
             // One bounded shell process in the broadcast window. A later UI
             // refresh revalidates both tables; retain ownership if cleanup fails.
             String rule=FirewallPolicy.rule(uid);

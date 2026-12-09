@@ -1,0 +1,59 @@
+name: Publish S Tool v1.5.2
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-v152.yml'
+permissions:
+  contents: write
+concurrency:
+  group: release-v1.5.2
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate version, release and signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          grep -F 'versionName "1.5.2"' app/build.gradle
+          grep -F 'versionCode 1520' app/build.gradle
+          if git ls-remote --exit-code --tags origin refs/tags/v1.5.2; then
+            echo "Tag already exists; refuse to overwrite"
+            exit 1
+          fi
+          test -n "$SIGNING_KEY_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Restore signing keystore
+        run: |
+          umask 077
+          echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/s-tool-release.jks"
+      - name: Verify policy and build signed release
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/s-tool-release.jks
+        run: gradle --no-daemon clean verifyMarketingPopupPolicy verifyTiktokFeedPolicy verifyHookDispatch verifyStabilityPolicy verifyNotificationPromptPolicy verifyHomeAppPolicy verifyFirewallPolicy verifyAppConfigPolicy assembleRelease
+      - name: Publish APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/release/app-release.apk S-Tool-v1.5.2.apk
+          sha256sum S-Tool-v1.5.2.apk > S-Tool-SHA256.txt
+          gh release create v1.5.2 S-Tool-v1.5.2.apk S-Tool-SHA256.txt --target "$GITHUB_SHA" --title "S Tool v1.5.2" --notes "独立 APP 配置中心：专项、通用功能、隐私与断网直接设置，应用标签与筛选、启用置顶、Scope 检查、独立恢复及 Root 重启。沿用原配置，实机交互及网络效果待验收。"

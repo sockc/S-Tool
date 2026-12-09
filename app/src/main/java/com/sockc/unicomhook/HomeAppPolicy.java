@@ -16,8 +16,7 @@ final class HomeAppPolicy {
                 ?FeatureRegistry.UNIVERSAL_TOOLS:FeatureRegistry.UNIVERSAL_PRIVACY;
     }
     static boolean universalEnabled(Map<String,?> values,String cap,String pkg) {
-        return enabled(values,parent(cap))&&enabled(values,cap)
-                &&enabled(values,FeatureRegistry.universalAppKey(cap,pkg));
+        return AppConfigPolicy.globalEnabled(values,cap)&&enabled(values,FeatureRegistry.universalAppKey(cap,pkg));
     }
     static int count(Map<String,?> values,String pkg) {
         int n=0;
@@ -31,18 +30,20 @@ final class HomeAppPolicy {
     }
     static final class App {
         final String pkg,label;
-        final boolean system;
+        final boolean system,blocked;
         final int count;
-        App(String p,String l,boolean s,int n){pkg=p;label=l;system=s;count=n;}
+        App(String p,String l,boolean s,int n){this(p,l,s,n,false);}
+        App(String p,String l,boolean s,int n,boolean b){pkg=p;label=l;system=s;count=n;blocked=b;}
+        boolean active(){return count>0||blocked;}
     }
     static List<App> sorted(List<App> apps,boolean system,String query) {
         String q=query==null?"":query.trim().toLowerCase(Locale.ROOT);
         List<App> list=new ArrayList<>();
-        for(App a:apps)if((system||!a.system||a.count>0)
+        for(App a:apps)if((system||!a.system||a.active())
                 &&(a.label.toLowerCase(Locale.ROOT).contains(q)||a.pkg.toLowerCase(Locale.ROOT).contains(q)))list.add(a);
         java.text.Collator collator=java.text.Collator.getInstance(Locale.SIMPLIFIED_CHINESE);
         list.sort((a,b)->{
-            int e=Boolean.compare(b.count>0,a.count>0);if(e!=0)return e;
+            int e=Boolean.compare(b.active(),a.active());if(e!=0)return e;
             int name=collator.compare(a.label,b.label);return name!=0?name:a.pkg.compareTo(b.pkg);
         });
         return list;
