@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1620
-        versionName "1.6.2"
+        versionCode 1630
+        versionName "1.6.3"
     }
 
     buildTypes {
@@ -112,6 +112,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/AdProtectionPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/AdEventBatch.java'),
             file('src/main/java/com/sockc/unicomhook/AdLateProbePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/WarmSplashPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
@@ -240,3 +241,10 @@ def adRuntimeEfficiencyVerify = tasks.register('verifyAdRuntimeEfficiency', Java
     mainClass.set('com.sockc.unicomhook.AdRuntimeEfficiencyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adRuntimeEfficiencyVerify }
+
+def warmSplashVerify = tasks.register('verifyWarmSplashPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.WarmSplashPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn warmSplashVerify }
