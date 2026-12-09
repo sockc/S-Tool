@@ -190,3 +190,10 @@ def domesticRewardVerify = tasks.register('verifyRewardListenerBinding', JavaExe
     mainClass.set('com.sockc.unicomhook.RewardListenerBindingTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn domesticRewardVerify }
+
+def ordinaryAdVerify = tasks.register('verifyOrdinaryAdSession', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.OrdinaryAdSessionTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn ordinaryAdVerify }

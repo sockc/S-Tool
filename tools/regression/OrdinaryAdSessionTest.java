@@ -1,0 +1,61 @@
+package com.sockc.unicomhook;
+import java.util.*;
+public final class OrdinaryAdSessionTest {
+    private static int n;
+    private static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);n++;}
+    public static void main(String[] args){
+        Object cb=new Object(),host=new Object(),window=new Object(),other=new Object();
+        OrdinaryAdSession s=new OrdinaryAdSession();
+        long t=s.start(cb,host,100);
+        check(s.active(100),"active");
+        check(!s.bind(t,host,101),"not host");
+        check(s.bind(t,window,102),"new ad window");
+        check(!s.eligible(t,window,103),"no display yet");
+        check(!s.shown(t,other,104),"foreign callback");
+        check(s.shown(t,cb,105),"real display");
+        check(!s.shown(t,cb,106),"duplicate display");
+        check(!s.eligible(t,other,107),"different window");
+        check(s.eligible(t,window,108),"matching window");
+        check(s.claim(t,window,109),"single attempt");
+        check(!s.claim(t,window,110),"repeat denied");
+        s.leaveWindow(t,host,111);
+        check(!s.dismissed(t,other,112),"foreign dismiss");
+        check(s.dismissed(t,cb,113),"original callback confirms claimed close");
+        check(!s.active(114),"ended");
+        long t2=s.start(cb,host,200);
+        check(!s.shown(t,cb,201),"stale token");
+        check(s.shown(t2,cb,202),"show first");
+        check(s.bind(t2,window,203)&&s.eligible(t2,window,203),"bind later");
+        s.externalClick(t2,cb,204);
+        check(!s.eligible(t2,window,205),"ad click invalidates");
+        s.end(t2);
+        long t3=s.start(cb,host,300);s.shown(t3,cb,301);s.bind(t3,window,302);
+        s.leaveWindow(t3,other,303);
+        check(!s.eligible(t3,window,304),"left before claim");
+        s.end(t3);
+        long t4=s.start(cb,host,400);s.shown(t4,cb,401);s.bind(t4,window,402);
+        check(!s.bind(t4,other,403)&&!s.eligible(t4,window,404),"changed ad window ambiguous");
+        long t5=s.start(other,host,405);
+        check(!s.shown(t5,other,406),"overlap no automation");
+        check(s.active(407),"overlap still protects");
+        check(!s.active(405+OrdinaryAdSession.LIMIT+1),"expiry");
+        long t6=s.start(cb,host,1000);s.shown(t6,cb,1001);s.bind(t6,window,1002);
+        check(!s.dismissed(t6,cb,1003)&&!s.active(1004),"manual dismissal not counted");
+        long t7=s.start(null,host,2000);
+        check(!s.shown(t7,null,2001),"null callback");
+        s.end(t7);
+        long t8=s.start(cb,host,3000);s.invalidate(t8);
+        check(!s.shown(t8,cb,3001),"reused callback invalidation");
+        s.end(t8);
+        String cap=FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN,pkg="com.example.a",otherPkg="com.example.b";
+        String key=FeatureRegistry.universalAppKey(cap,pkg);
+        check(!FeatureRegistry.defaultEnabled(cap)&&!FeatureRegistry.defaultEnabled(key),"default off");
+        check(ConfigScopePolicy.appKeyAllowed(key,new String[]{pkg},false),"own selection");
+        check(!ConfigScopePolicy.appKeyAllowed(key,new String[]{otherPkg},false),"other denied");
+        check(AppConfigPolicy.resetKeys(pkg).contains(key),"reset includes new key");
+        Map<String,Object> values=new HashMap<>();values.putAll(AppConfigPolicy.universalChanges(values,cap,pkg,true,true));
+        check(HomeAppPolicy.universalEnabled(values,cap,pkg)&&!HomeAppPolicy.universalEnabled(values,cap,otherPkg),"independent");
+        check(!HomeAppPolicy.universalEnabled(values,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,pkg),"not reward switch");
+        System.out.println("PASS "+n+" ordinary ad session cases");
+    }
+}

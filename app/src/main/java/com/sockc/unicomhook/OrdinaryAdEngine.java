@@ -83,6 +83,7 @@ final class OrdinaryAdEngine {
     }
     private void observeShow(Object ad)throws Exception{
         if(!hook(ad.getClass().getMethod("show",Activity.class),new XC_MethodHook(){
+            private final ThreadLocal<Long> started=new ThreadLocal<>();
             @Override protected void beforeHookedMethod(MethodHookParam p){
                 try{
                     if(!ready||!ordinary(p.thisObject)||Looper.myLooper()!=Looper.getMainLooper()||!(p.args[0] instanceof Activity))return;
@@ -90,13 +91,13 @@ final class OrdinaryAdEngine {
                     if(RewardedClosePolicy.googleAdWindow(host.getClass().getName())||host.isFinishing()||host.isDestroyed()||RewardedAdEngine.ordinaryProtected())return;
                     Object cb=p.thisObject.getClass().getMethod("getFullScreenContentCallback").invoke(p.thisObject);
                     if(!callbackType.isInstance(cb))return;
-                    long t=SESSION.start(cb,host,now());
+                    long t=SESSION.start(cb,host,now());started.set(t);
                     if(!callbacks.add(cb,t)||!observeCallback(cb)){SESSION.invalidate(t);emit("fallback");}
                     else emit("compatible");
                 }catch(Throwable ignored){emit("fallback");}
             }
             @Override protected void afterHookedMethod(MethodHookParam p){
-                if(p.hasThrowable())SESSION.invalidate(SESSION.current(now()));
+                Long t=started.get();started.remove();if(t!=null&&p.hasThrowable())SESSION.end(t);
             }
         }))emit("fallback");
     }
@@ -105,7 +106,8 @@ final class OrdinaryAdEngine {
         boolean show=hook(c.getMethod("onAdShowedFullScreenContent"),event(0));
         boolean dismiss=hook(c.getMethod("onAdDismissedFullScreenContent"),event(1));
         boolean fail=hook(c.getMethod("onAdFailedToShowFullScreenContent",errorType),event(2));
-        return show&&dismiss&&fail;
+        boolean click=hook(c.getMethod("onAdClicked"),event(3));
+        return show&&dismiss&&fail&&click;
     }
     private XC_MethodHook event(int type){return new XC_MethodHook(){
         @Override protected void afterHookedMethod(MethodHookParam p){
@@ -114,6 +116,7 @@ final class OrdinaryAdEngine {
             if(type==0&&SESSION.shown(t,p.thisObject,now()))main.post(()->schedule(t));
             if(type==1&&SESSION.dismissed(t,p.thisObject,now()))emit("confirmed");
             if(type==2)SESSION.end(t);
+            if(type==3)SESSION.externalClick(t,p.thisObject,now());
         }
     };}
     private boolean installLifecycle()throws Exception{
@@ -121,7 +124,10 @@ final class OrdinaryAdEngine {
             @Override protected void afterHookedMethod(MethodHookParam p){
                 if(p.hasThrowable())return;Activity a=(Activity)p.thisObject;foreground=new WeakReference<>(a);
                 long t=SESSION.current(now());
-                if(t!=0&&RewardedClosePolicy.googleAdWindow(a.getClass().getName())&&SESSION.bind(t,a,now()))schedule(t);
+                if(t!=0){
+                    if(RewardedClosePolicy.googleAdWindow(a.getClass().getName())&&SESSION.bind(t,a,now()))schedule(t);
+                    else if(!RewardedClosePolicy.googleAdWindow(a.getClass().getName()))SESSION.leaveWindow(t,a,now());
+                }
             }
         });
         boolean pause=hook(Activity.class.getDeclaredMethod("onPause"),new XC_MethodHook(){

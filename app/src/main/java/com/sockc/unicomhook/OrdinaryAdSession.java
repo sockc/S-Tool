@@ -32,6 +32,11 @@ final class OrdinaryAdSession {
     }
     synchronized boolean owns(long t,Object w,long now){return active(now)&&seq==t&&w!=null&&window.get()==w;}
     synchronized void invalidate(long t){if(seq==t)ambiguous=true;}
+    synchronized void externalClick(long t,Object cb,long now){if(matches(t,cb,now))ambiguous=true;}
+    synchronized void leaveWindow(long t,Object next,long now){
+        if(!active(now)||t!=seq)return;
+        if(bound&&next!=window.get()&&!claimed)ambiguous=true;
+    }
     synchronized void end(long t){if(seq==t)clear();}
     private boolean matches(long t,Object cb,long now){return active(now)&&seq==t&&cb!=null&&callback.get()==cb;}
     private void clear(){active=false;shown=false;bound=false;claimed=false;ambiguous=false;callback.clear();host.clear();window.clear();}
