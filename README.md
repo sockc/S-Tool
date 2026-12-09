@@ -361,3 +361,10 @@ GitHub Debug/Release 稳定签名使用：
 - 优量汇 RewardVideoAD 构造参数中已注册监听器，观察 onADShow / onReward(Map) / onADClose / onADClick。快手 KsAdSDK / KsLoadManager / KsRewardVideoAd 动态观察 onVideoPlayStart / onRewardVerify / onPageDismiss / onAdClicked。只接受具体 SDK 接口和唯一监听器绑定；未知版本、重复及跨对象复用不推断奖励。回调不读取奖励 Map 内容，不修改原始结果。快手再次观看、深度奖励等分阶段回调未适配。
 - 新增弱身份绑定测试及分 SDK 会话保护；诊断详情集中在 APP 激励广告配置页，不再默认展开全部八类 SDK。明确广告点击仅计数，不判定为商店跳转或下载。
 - 仍为实验性：无设备验证；国内 SDK 不自动关闭；自动下载/商店跳转、通用插页/信息流、二次推广页拦截仍未完成。Airvoy 源码、原功能开关和防火墙不变。
+
+
+## V1.5.7 普通广告净化（实验）
+- 原有逐 APP 横幅开关扩展优量汇 UnifiedBannerView.loadAD 和 Pangle 国际 PAGBannerAd.load / getBannerView 精确控件；不移除父容器、不修改广告请求或回调。穿山甲 TT 原生信息流、快手横幅未适配。
+- 新增默认关闭的 AdMob 普通插页/App Open 关闭开关，支持冷启动与热启动所展示的 App Open 广告。通过真实 SDK load/show 与 FullScreenContentCallback、独立会话、新 AdActivity、明确原生关闭按钮和原始退出回调确认；不伪造回调，不跳过倒计时，不处理激励广告。发现其他已知 SDK 则停用此自动关闭；回调复用、窗口切换和冲突保守回退。新版 SDK 接口、没有显式原生按钮的 WebView 广告尚不支持。
+- 保留 Airvoy、断网及原配置。原有横幅开关已开启的 APP 会获得新增适配；关闭该开关可停用。自动商店跳转、下载保护、二次推广页和通用信息流暂未实现。全部新增适配需实机测试。
+- 参考：https://developers.google.com/admob/android/interstitial ；https://developers.google.com/admob/android/app-open ；https://www.pangleglobal.com/integration/android-banner-ads-sdk 。

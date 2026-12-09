@@ -4,8 +4,8 @@ package com.sockc.unicomhook;
 final class AdSdkDetector {
     static final String[][] SDK={
         {"admob","Google AdMob","com.google.android.gms.ads.rewarded.RewardedAd","com.google.android.gms.ads.AdView"},
-        {"pangle","穿山甲 / Pangle","com.bytedance.sdk.openadsdk.TTRewardVideoAd","com.bytedance.sdk.openadsdk.api.reward.PAGRewardedAd"},
-        {"gdt","腾讯优量汇","com.qq.e.ads.rewardvideo.RewardVideoAD"},
+        {"pangle","穿山甲 / Pangle","com.bytedance.sdk.openadsdk.TTRewardVideoAd","com.bytedance.sdk.openadsdk.api.reward.PAGRewardedAd","com.bytedance.sdk.openadsdk.api.banner.PAGBannerAd"},
+        {"gdt","腾讯优量汇","com.qq.e.ads.rewardvideo.RewardVideoAD","com.qq.e.ads.banner2.UnifiedBannerView"},
         {"ks","快手联盟","com.kwad.sdk.api.KsRewardVideoAd"},
         {"max","AppLovin MAX","com.applovin.mediation.ads.MaxRewardedAd","com.applovin.mediation.ads.MaxAdView"},
         {"unity","Unity Ads","com.unity3d.ads.UnityAds"},

@@ -31,6 +31,7 @@ public final class FeatureRegistry {
     public static final String UNIVERSAL_MARKETING_POPUP =
             "universal_tools.marketing_popup";
     public static final String UNIVERSAL_NOTIFICATION_PROMPT = "universal_tools.notification_prompt";
+    public static final String UNIVERSAL_ORDINARY_FULLSCREEN = "universal_tools.ordinary_fullscreen";
     public static final String UNIVERSAL_WEB_AD_FILTER = "universal_tools.web_ad_filter";
     public static final String UNIVERSAL_AD_BANNER = "universal_tools.ad_banner";
     public static final String UNIVERSAL_REWARDED_CLOSE = "universal_tools.rewarded_close";
@@ -68,7 +69,8 @@ public final class FeatureRegistry {
                     UNIVERSAL_AD_BANNER,
                     UNIVERSAL_REWARDED_CLOSE,
                     UNIVERSAL_AD_DIAGNOSTICS,
-                    UNIVERSAL_WEB_AD_FILTER
+                    UNIVERSAL_WEB_AD_FILTER,
+                    UNIVERSAL_ORDINARY_FULLSCREEN
             ));
 
     public static final class SubFeature {
@@ -278,13 +280,15 @@ public final class FeatureRegistry {
                                             "关闭 App 内开启通知/推送引导；不修改通知权限",
                                             false),
                                     sub(UNIVERSAL_AD_BANNER,"通用横幅广告净化（实验）",
-                                            "仅隐藏已识别的 AdMob / MAX 原生横幅 View；不拦截广告请求或奖励",false),
+                                            "仅隐藏已识别的 AdMob / MAX / 优量汇 / PAG 原生横幅 View；不拦截广告请求或奖励",false),
                                     sub(UNIVERSAL_REWARDED_CLOSE,"激励广告完成后关闭（实验）",
                                             "仅 AdMob 真实奖励回调后、同一广告窗口且唯一明确关闭控件；不跳过播放",false),
                                     sub(UNIVERSAL_AD_DIAGNOSTICS,"广告 SDK 诊断",
                                             "检测 SDK 类、接口和真实回调；不独立执行广告关闭",false),
                                     sub(UNIVERSAL_WEB_AD_FILTER,"WebView 广告脚本过滤（实验）",
-                                            "仅精确 HTTPS 广告脚本；原生广告 SDK、主页面和敏感业务页面不处理",false)
+                                            "仅精确 HTTPS 广告脚本；原生广告 SDK、主页面和敏感业务页面不处理",false),
+                                    sub(UNIVERSAL_ORDINARY_FULLSCREEN,"普通插页及开屏关闭（实验）",
+                                            "仅 AdMob 普通插页/App Open 正常展示后明确的关闭按钮；不跳过倒计时或激励广告",false)
                             )
                     ),
                     featureWithSubs(
@@ -702,7 +706,7 @@ public final class FeatureRegistry {
             return MARKETING_POPUP_APP_PREFIX;
         }
 
-        if (UNIVERSAL_AD_BANNER.equals(capabilityId)||UNIVERSAL_REWARDED_CLOSE.equals(capabilityId)||UNIVERSAL_AD_DIAGNOSTICS.equals(capabilityId)||UNIVERSAL_WEB_AD_FILTER.equals(capabilityId)) {
+        if (UNIVERSAL_AD_BANNER.equals(capabilityId)||UNIVERSAL_REWARDED_CLOSE.equals(capabilityId)||UNIVERSAL_AD_DIAGNOSTICS.equals(capabilityId)||UNIVERSAL_WEB_AD_FILTER.equals(capabilityId)||UNIVERSAL_ORDINARY_FULLSCREEN.equals(capabilityId)) {
             return capabilityId+".app.";
         }
         if (UNIVERSAL_NOTIFICATION_PROMPT.equals(capabilityId)) {

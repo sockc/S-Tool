@@ -94,12 +94,12 @@ public final class AppConfigActivity extends Activity {
         for(String cap:FeatureRegistry.universalCapabilities()){
             if(cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+".")!=tools)continue;
             if(FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(cap)||FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS.equals(cap)
-                    ||"com.airvoy.airvoy".equals(pkg)&&(FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap)||FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(cap)))continue;
+                    ||"com.airvoy.airvoy".equals(pkg)&&(FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap)||FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(cap)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(cap)))continue;
             String key=FeatureRegistry.universalAppKey(cap,pkg);boolean selected=HomeAppPolicy.enabled(values,key),global=AppConfigPolicy.globalEnabled(values,cap);
             String summary=FeatureRegistry.universalCapabilitySummary(cap);
             if(!global)summary+=" · 全局已关闭"+(selected?"（保留本应用选择）":"");
             add(c,switchRow(FeatureRegistry.universalCapabilityTitle(cap),summary,selected,bridge,on->changeUniversal(cap,on)),4);
-            if(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(cap))add(c,text(AdRuntimeStats.summary(this,pkg,cap),12,GRAY,false),2);
+            if(FeatureRegistry.UNIVERSAL_WEB_AD_FILTER.equals(cap)||FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN.equals(cap)||FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap))add(c,text(AdRuntimeStats.summary(this,pkg,cap),12,GRAY,false),2);
             if(selected&&!global){Button enable=button("启用全局并应用本项");enable.setEnabled(bridge);enable.setOnClickListener(v->confirmGlobal(cap));add(c,enable,0);}
         }add(body,c,8);
     }

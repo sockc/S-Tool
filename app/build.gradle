@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1560
-        versionName "1.5.6"
+        versionCode 1570
+        versionName "1.5.7"
     }
 
     buildTypes {
@@ -103,6 +103,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/MaxRewardSession.java'),
             file('src/main/java/com/sockc/unicomhook/WebAdPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/RewardListenerBinding.java'),
+            file('src/main/java/com/sockc/unicomhook/OrdinaryAdSession.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
@@ -189,3 +190,10 @@ def domesticRewardVerify = tasks.register('verifyRewardListenerBinding', JavaExe
     mainClass.set('com.sockc.unicomhook.RewardListenerBindingTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn domesticRewardVerify }
+
+def ordinaryAdVerify = tasks.register('verifyOrdinaryAdSession', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.OrdinaryAdSessionTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn ordinaryAdVerify }

@@ -8,7 +8,7 @@ import java.util.WeakHashMap;
 final class NativeCloseGuard {
     private static final WeakHashMap<View,Long> recent = new WeakHashMap<>();
     static boolean click(View view) {
-        if(RewardedAdEngine.ordinaryProtected())return false;
+        if(RewardedAdEngine.ordinaryProtected()||OrdinaryAdEngine.active())return false;
         return nativeClick(view);
     }
     static boolean rewardClose(View view){return nativeClick(view);}
