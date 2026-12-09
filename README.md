@@ -382,3 +382,9 @@ GitHub Debug/Release 稳定签名使用：
 - 新增默认关闭的原生信息流广告隐藏：仅识别 AdMob Legacy NativeAdView.setNativeAd 的实际绑定，隐藏 SDK 自有控件，不改列表数据、回调、广告加载结果或父容器。已知其他 SDK 混用时停用；新版 Next-gen 暂不适配；激励/普通全屏会话、SDK 广告窗口和无法识别的 Activity 不处理。可能留下外部列表占位；不是通用信息流数据过滤。
 - 原生广告重试单任务有界，控件 detach 后取消，弱引用不保留历史 View。尚未实机验证；二次推广页、更多国内横幅、原生 Intent/系统下载拦截及其他 SDK 信息流未实现。
 - 参考：https://developers.google.com/admob/android/reference/com/google/android/gms/ads/nativead/NativeAdView ；https://developers.google.com/admob/android/next-gen/reference/com/google/android/libraries/ads/mobile/sdk/nativead/NativeAdView 。
+
+
+## V1.6.0 批量去广告配置及统计整理
+- 首页和应用页提供批量普通去广告入口，明确选中最多 40 个已安装非系统 APP，默认不选中；一次提交七项普通通用配置。必要的全局开关须确认；Scope 另行确认申请，不主动移除。Airvoy、系统应用、激励、隐私、专项、通知及断网配置不参与批量。
+- 设置页按普通功能、激励/诊断、隐私分组；首页广告快捷入口、统计页 SDK 事件单独展示。使用单次偏好快照读取 SDK 统计，避免反复读取；同一次首页刷新复用处理事件列表。SDK 事件与实际屏蔽计数独立，不能推断奖励到账。
+- 保留 V1.5.9 原有广告适配，不宣称新增 SDK 实机兼容。二次推广页、国内更多横幅/信息流、原生 Intent 与系统下载拦截未实现；需要真实设备验证。
