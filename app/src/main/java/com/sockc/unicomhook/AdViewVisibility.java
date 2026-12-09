@@ -38,10 +38,10 @@ final class AdViewVisibility {
         }
     }
     static boolean hide(View v){
-        if(!main()||v==null||!install())return false;
+        if(!main()||v==null)return false;
         try{
             // A custom override can bypass the observed setter. Do not claim ownership there.
-            if(v.getClass().getMethod("setVisibility",int.class).getDeclaringClass()!=View.class)return false;
+            if(v.getClass().getMethod("setVisibility",int.class).getDeclaringClass()!=View.class||!install())return false;
             AdVisibilityLease l=leases.get(v);
             if(l==null){l=new AdVisibilityLease();if(!leases.add(v,l))return false;}
             if(!l.begin(v.getVisibility()))return false;

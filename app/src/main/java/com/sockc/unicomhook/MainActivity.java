@@ -102,12 +102,19 @@ public final class MainActivity extends Activity {
     private CheckBox showSystemApps;
     private final List<ApplicationInfo> installedApps=new ArrayList<>();
     private final Map<String,String> appLabels=new HashMap<>();
-    private final Map<String,Drawable.ConstantState> appIcons=new HashMap<>();
+    private final Map<String,Drawable.ConstantState> appIcons=new LinkedHashMap<String,Drawable.ConstantState>(128,0.75f,true){
+        @Override protected boolean removeEldestEntry(Map.Entry<String,Drawable.ConstantState> eldest){return size()>96;}
+    };
+    private final android.os.Handler uiHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable searchRefresh=()->{if(uiBuilt&&!isFinishing()&&!isDestroyed()&&currentPage==1)renderApps();};
+    private final Runnable scopeRefresh=()->{if(uiBuilt&&scopeListenerAdded&&!isFinishing()&&!isDestroyed())refreshSummary();};
     private final Map<String,View> featureCards=new LinkedHashMap<>();
     private ScrollView appsScroll;
     private boolean uiBuilt, rendering, scopeListenerAdded;
     private final ScopeServiceBridge.ServiceListener homeScopeListener=()->runOnUiThread(()->{
-        if(uiBuilt&&!isDestroyed()&&!isFinishing())refreshSummary();
+        if(uiBuilt&&scopeListenerAdded&&!isDestroyed()&&!isFinishing()){
+            uiHandler.removeCallbacks(scopeRefresh);uiHandler.postDelayed(scopeRefresh,120);
+        }
     });
 
     @Override
@@ -149,7 +156,6 @@ public final class MainActivity extends Activity {
             pendingAppScroll=savedInstanceState.getInt("app_scroll",0);
             showPage(Math.max(0,Math.min(3,savedInstanceState.getInt("page",0))));
         }else showPage(0);
-        refreshSummary();
     }
 
     @Override
@@ -173,6 +179,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause(){
         if(scopeListenerAdded){ScopeServiceBridge.removeListener(homeScopeListener);scopeListenerAdded=false;}
+        uiHandler.removeCallbacks(scopeRefresh);uiHandler.removeCallbacks(searchRefresh);
         super.onPause();
     }
     @Override public void onBackPressed(){
@@ -196,6 +203,7 @@ public final class MainActivity extends Activity {
         root.addView(nav,new LinearLayout.LayoutParams(-1,-2));return root;
     }
     private void showPage(int index){
+        uiHandler.removeCallbacks(searchRefresh);
         if(currentPage==1&&index!=1&&appSearch!=null){
             android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
             if(imm!=null)imm.hideSoftInputFromWindow(appSearch.getWindowToken(),0);appSearch.clearFocus();
@@ -244,7 +252,7 @@ public final class MainActivity extends Activity {
         appsScroll=pageScroll();LinearLayout body=pageBody(appsScroll);body.setFocusableInTouchMode(true);
         body.addView(text("应用管理",26,COLOR_TEXT,Typeface.BOLD));body.addView(text("已启用应用自动置顶 · 逐 App 管理",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
         appSearch=new EditText(this);appSearch.setSingleLine(true);appSearch.setTextSize(14);appSearch.setHint("搜索应用名称或包名");appSearch.setBackground(rounded(Color.WHITE,14));appSearch.setPadding(dp(15),dp(12),dp(15),dp(12));body.addView(appSearch,topMargin(dp(12)));
-        appSearch.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){appPageLimit=60;renderApps();}public void afterTextChanged(Editable e){}});
+        appSearch.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){appPageLimit=60;uiHandler.removeCallbacks(searchRefresh);uiHandler.postDelayed(searchRefresh,150);}public void afterTextChanged(Editable e){}});
         showSystemApps=new CheckBox(this);showSystemApps.setText("显示未启用的系统应用");showSystemApps.setTextSize(12);showSystemApps.setTextColor(COLOR_SUBTEXT);showSystemApps.setOnCheckedChangeListener((v,c)->{appPageLimit=60;renderApps();});body.addView(showSystemApps);
         LinearLayout filters=row();String[] filterNames={"全部","已启用","未启用","已断网"};
         for(int i=0;i<filterNames.length;i++){final int which=i;TextView chip=smallAction(filterNames[i],()->{appFilter=which;appPageLimit=60;updateAppFilters();renderApps();});appFilters[i]=chip;weight(filters,chip);}
@@ -350,16 +358,28 @@ public final class MainActivity extends Activity {
         }).show();
     }
     private void reloadInstalledApps(){
-        try{installedApps.clear();appLabels.clear();for(ApplicationInfo info:getPackageManager().getInstalledApplications(0)){String pkg=info.packageName;if(pkg==null||pkg.equals(getPackageName())||pkg.equals("android")||pkg.equals("com.android.systemui")||pkg.equals("com.android.settings"))continue;installedApps.add(info);CharSequence l=info.loadLabel(getPackageManager());appLabels.put(pkg,l==null?pkg:l.toString());}}catch(Throwable ignored){}
+        try{
+            List<ApplicationInfo> next=new ArrayList<>();Map<String,String> labels=new HashMap<>();
+            for(ApplicationInfo info:getPackageManager().getInstalledApplications(0)){
+                String pkg=info.packageName;
+                if(pkg==null||pkg.equals(getPackageName())||pkg.equals("android")||pkg.equals("com.android.systemui")||pkg.equals("com.android.settings"))continue;
+                next.add(info);String label=pkg;
+                try{CharSequence l=info.loadLabel(getPackageManager());if(l!=null)label=l.toString();}catch(Throwable ignored){}
+                labels.put(pkg,label);
+            }
+            installedApps.clear();installedApps.addAll(next);appLabels.clear();appLabels.putAll(labels);
+            appIcons.keySet().retainAll(labels.keySet());
+        }catch(Throwable ignored){}
     }
-    private List<HomeAppPolicy.App> allConfiguredApps(){Map<String,?> values=preferences.getAll();List<HomeAppPolicy.App> list=new ArrayList<>();for(ApplicationInfo a:installedApps)list.add(new HomeAppPolicy.App(a.packageName,appLabels.getOrDefault(a.packageName,a.packageName),(a.flags&ApplicationInfo.FLAG_SYSTEM)!=0,HomeAppPolicy.count(values,a.packageName),RootNetworkFirewall.verifiedBlocked(this,a)));return list;}
+    private List<HomeAppPolicy.App> allConfiguredApps(){return allConfiguredApps(preferences.getAll());}
+    private List<HomeAppPolicy.App> allConfiguredApps(Map<String,?> values){List<HomeAppPolicy.App> list=new ArrayList<>();for(ApplicationInfo a:installedApps)list.add(new HomeAppPolicy.App(a.packageName,appLabels.getOrDefault(a.packageName,a.packageName),(a.flags&ApplicationInfo.FLAG_SYSTEM)!=0,HomeAppPolicy.count(values,a.packageName),RootNetworkFirewall.verifiedBlocked(this,a)));return list;}
     private ImageView appIcon(String pkg,int size){
         ImageView iv=new ImageView(this);try{Drawable.ConstantState cs=appIcons.get(pkg);Drawable d=cs==null?getPackageManager().getApplicationIcon(pkg):cs.newDrawable(getResources());if(cs==null&&d.getConstantState()!=null)appIcons.put(pkg,d.getConstantState());iv.setImageDrawable(d);}catch(Throwable t){iv.setImageDrawable(new HomeGlyph("apps",COLOR_ACCENT));}iv.setScaleType(ImageView.ScaleType.FIT_CENTER);iv.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));return iv;
     }
     private void refreshDashboard(){
         if(!uiBuilt||rendering)return;rendering=true;
         try{
-            List<HomeAppPolicy.App> all=HomeAppPolicy.sorted(allConfiguredApps(),true,"");int enabled=0,pending=0;
+            Map<String,?> values=preferences.getAll();List<HomeAppPolicy.App> all=HomeAppPolicy.sorted(allConfiguredApps(values),true,"");int enabled=0,pending=0;
             for(HomeAppPolicy.App a:all)if(a.active()){enabled++;if(a.count>0&&!ScopeServiceBridge.isInScope(a.pkg))pending++;}
             boolean connected=ScopeServiceBridge.isConnected();homeState.setText(!crossProcessAvailable?"配置桥不可用":connected?"LSPosed 已连接":"LSPosed 未连接");homeState.setTextColor(crossProcessAvailable&&connected?COLOR_TEXT:COLOR_WARN);
             homeScope.setText(!crossProcessAvailable?"请检查跨进程配置桥":!connected?"已配置不等于已注入":pending==0?"当前配置均在 Scope":"配置桥可用 · "+pending+" 个应用待 Scope");homeEnabled.setText(String.valueOf(enabled));
@@ -371,11 +391,11 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.setMargins(dp(3),0,dp(3),0);tileRow.addView(tile,lp);shown++;}
             if(tileRow!=null&&shown%columns!=0)for(int i=shown%columns;i<columns;i++)tileRow.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f));
             if(shown==0)enabledTiles.addView(smallAction("选择应用",()->showPage(1)));
-            renderShortcuts();if(currentPage==1){renderApps();}if(currentPage==2)renderStats(totals,daily);
+            renderShortcuts(values);if(currentPage==1){renderApps(all,values);}if(currentPage==2)renderStats(totals,daily);
         }finally{rendering=false;}
     }
-    private void renderShortcuts(){
-        dashboardShortcuts.removeAllViews();String[] caps={FeatureRegistry.UNIVERSAL_SPLASH_SKIP,FeatureRegistry.UNIVERSAL_MARKETING_POPUP,FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT,"tiktok"};String[] titles={"开屏广告跳过","营销弹窗关闭","通知引导屏蔽","TikTok 推荐流"};String[] glyphs={"skip","popup","bell","video"};int[] colors={0xff7957e8,0xffed8b24,0xff1875e8,0xffe94c79};Map<String,?> prefs=preferences.getAll();
+    private void renderShortcuts(Map<String,?> prefs){
+        dashboardShortcuts.removeAllViews();String[] caps={FeatureRegistry.UNIVERSAL_SPLASH_SKIP,FeatureRegistry.UNIVERSAL_MARKETING_POPUP,FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT,"tiktok"};String[] titles={"开屏广告跳过","营销弹窗关闭","通知引导屏蔽","TikTok 推荐流"};String[] glyphs={"skip","popup","bell","video"};int[] colors={0xff7957e8,0xffed8b24,0xff1875e8,0xffe94c79};
         for(int i=0;i<4;i+=2){LinearLayout r=row();for(int j=i;j<i+2;j++){final String cap=caps[j];LinearLayout c=card();c.setPadding(dp(12),dp(12),dp(12),dp(12));ImageView icon=new ImageView(this);icon.setImageDrawable(new HomeGlyph(glyphs[j],colors[j]));icon.setPadding(dp(8),dp(8),dp(8),dp(8));icon.setBackground(rounded((colors[j]&0xffffff)|0x18000000,12));c.addView(icon,new LinearLayout.LayoutParams(dp(39),dp(39)));c.addView(text(titles[j],14,COLOR_TEXT,Typeface.BOLD),topMargin(dp(7)));
             int selected=0;boolean on;if("tiktok".equals(cap)){on=appLabels.containsKey("com.zhiliaoapp.musically")&&HomeAppPolicy.enabled(prefs,"tiktok")&&(HomeAppPolicy.enabled(prefs,"tiktok.feed_ads")||HomeAppPolicy.enabled(prefs,"tiktok.paid_promotion")||HomeAppPolicy.enabled(prefs,"tiktok.preload_ads"));}
             else{on=AppConfigPolicy.globalEnabled(prefs,cap);for(ApplicationInfo a:installedApps)if(HomeAppPolicy.universalEnabled(prefs,cap,a.packageName))selected++;}
@@ -404,13 +424,17 @@ public final class MainActivity extends Activity {
         });
     }
     private void renderApps(){
+        Map<String,?> values=preferences.getAll();renderApps(allConfiguredApps(values),values);
+    }
+    private void renderApps(List<HomeAppPolicy.App> all,Map<String,?> values){
+        uiHandler.removeCallbacks(searchRefresh);
         if(appDirectory==null||appSearch==null)return;
         int oldY=pendingAppScroll>=0?pendingAppScroll:appsScroll.getScrollY();
-        List<HomeAppPolicy.App> apps=HomeAppPolicy.sorted(allConfiguredApps(),showSystemApps!=null&&showSystemApps.isChecked(),appSearch.getText().toString());
+        List<HomeAppPolicy.App> apps=HomeAppPolicy.sorted(all,showSystemApps!=null&&showSystemApps.isChecked(),appSearch.getText().toString());
         apps.removeIf(a->appFilter==1&&!a.active()||appFilter==2&&a.active()||appFilter==3&&!a.blocked);
         appDirectory.removeAllViews();int enabled=0;for(HomeAppPolicy.App a:apps)if(a.active())enabled++;
         appsHeading.setText("已启用 "+enabled+" · 当前符合 "+apps.size()+" 个应用"+(appFilter==3?(RootNetworkFirewall.cached()==null?"（尚未核对）":"（上次核对）"):""));
-        Map<String,?> values=preferences.getAll();int n=0;boolean otherHeading=false;
+        int n=0;boolean otherHeading=false;
         for(HomeAppPolicy.App a:apps){
             if(n>=Math.max(appPageLimit,enabled))break;
             if(!a.active()&&!otherHeading){appDirectory.addView(text("其他应用",13,COLOR_SUBTEXT,Typeface.BOLD),topMargin(dp(12)));otherHeading=true;}
