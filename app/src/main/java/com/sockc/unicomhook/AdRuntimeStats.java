@@ -80,6 +80,14 @@ final class AdRuntimeStats {
         }
         editor.apply();
     }
+    static synchronized int storageEntries(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getAll().size();}
+    static synchronized int expiredEntries(Context c){return AdStatsRetention.expired(c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getAll(),day()).size();}
+    static synchronized boolean clearExpired(Context c){
+        SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);SharedPreferences.Editor edit=p.edit();
+        for(String key:AdStatsRetention.expired(p.getAll(),day()))edit.remove(key);
+        return edit.commit();
+    }
+    static synchronized boolean clearAll(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().clear().commit();}
     static AdStatsSnapshot snapshot(Context c){return new AdStatsSnapshot(c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getAll(),day());}
     static int count(Context c,String pkg,String f,String e) {
         SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);String k=pkg+"."+f+"."+e;

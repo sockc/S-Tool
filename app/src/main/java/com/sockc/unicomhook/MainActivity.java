@@ -400,6 +400,11 @@ public final class MainActivity extends Activity {
     private void renderStats(long[] totals,List<AdRuntimeStats.TodayEntry> entries){
         statsDirectory.removeAllViews();LinearLayout c=card();c.addView(text("今日已记录事件",18,COLOR_TEXT,Typeface.BOLD));LinearLayout metrics=row();weight(metrics,metric("确认控件消失",text(String.valueOf(totals[1]),27,COLOR_ACCENT,Typeface.BOLD)));weight(metrics,metric("过滤事件",text(String.valueOf(totals[2]),27,COLOR_ACCENT,Typeface.BOLD)));c.addView(metrics,topMargin(dp(12)));c.addView(text("请求 "+totals[0]+" 次 · 回退 "+totals[3]+" 次",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(9)));statsDirectory.addView(c);
         AdStatsSnapshot snap=AdRuntimeStats.snapshot(this);
+        LinearLayout storage=card();storage.addView(text("统计存储管理",18,COLOR_TEXT,Typeface.BOLD));
+        storage.addView(text("仅清理独立广告统计，不影响应用设置。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(8)));
+        storage.addView(smallAction("清理旧统计",()->confirmClearAdStats(false)),topMargin(dp(6)));
+        storage.addView(smallAction("清空全部广告统计",()->confirmClearAdStats(true)),topMargin(dp(6)));
+        statsDirectory.addView(storage,topMargin(dp(8)));
         LinearLayout sdk=card();sdk.addView(text("广告 SDK 运行诊断",18,COLOR_TEXT,Typeface.BOLD));
         sdk.addView(text("今日识别/回调记录涉及 "+snap.packages().size()+" 个应用 · SDK 展示 "+snap.sdkTotal("shown")+" · 奖励回调 "+(snap.sdkTotal("reward_event")+snap.admobRewardTotal())+" · 退出 "+snap.sdkTotal("hidden")+" · 回退 "+snap.sdkTotal("adapter_fallback"),12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(8)));
         sdk.addView(text("SDK 回调单独统计，不等于奖励到账或广告屏蔽成功。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
@@ -408,6 +413,15 @@ public final class MainActivity extends Activity {
         if(entries.isEmpty())statsDirectory.addView(text("暂无今日统计记录。",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(10)));
     }
 
+    private void confirmClearAdStats(boolean all){
+        int keys=all?AdRuntimeStats.storageEntries(this):AdRuntimeStats.expiredEntries(this);
+        new AlertDialog.Builder(this).setTitle(all?"清空全部广告统计？":"清理旧统计？")
+                .setMessage("当前符合清理条件的统计键："+keys+"。"+(all?"删除本地广告计数和接口诊断记录，不修改功能开关、Scope 或断网。正在运行的 APP 仍可能提交新统计。":"仅删除早于今天的计数键，保留今天的数据与历史接口标签。不会修改应用配置。"))
+                .setNegativeButton("取消",null).setPositiveButton("确认",(d,w)->{
+                    boolean ok=all?AdRuntimeStats.clearAll(this):AdRuntimeStats.clearExpired(this);
+                    Toast.makeText(this,ok?"统计清理完成":"统计清理失败",Toast.LENGTH_SHORT).show();refreshSummary();
+                }).show();
+    }
     private void showSdkDiagnostics(){
         AdStatsSnapshot s=AdRuntimeStats.snapshot(this);List<String> pkgs=new ArrayList<>(s.packages());
         if(pkgs.isEmpty()){new AlertDialog.Builder(this).setTitle("SDK 诊断").setMessage("今日暂无 SDK 记录。请在目标 APP 开启相应功能并重启。").setPositiveButton("关闭",null).show();return;}
