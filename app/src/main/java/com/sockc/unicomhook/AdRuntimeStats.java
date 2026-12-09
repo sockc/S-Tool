@@ -22,7 +22,8 @@ final class AdRuntimeStats {
     }
     static boolean allowed(String pkg,String feature,String event) {
         if(pkg==null || feature==null || event==null) return false;
-        if(feature.startsWith("sdk."))return AdSdkDetector.known(feature.substring(4))&&("detected".equals(event)||"installed".equals(event));
+        if(feature.startsWith("sdk."))return AdSdkDetector.known(feature.substring(4))&&("detected".equals(event)||"installed".equals(event)
+                ||"shown".equals(event)||"reward_event".equals(event)||"hidden".equals(event)||"adapter_fallback".equals(event));
         if("reward_event".equals(event))return FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(feature);
         if(!("confirmed".equals(event)||"requested".equals(event)||"filtered".equals(event)
                 ||"compatible".equals(event)||"unsupported".equals(event)||"fallback".equals(event))) return false;
@@ -99,7 +100,10 @@ final class AdRuntimeStats {
     static long[] todayTotals(Context c){long[] totals=new long[4];for(TodayEntry e:todayEntries(c))for(int i=0;i<4;i++)totals[i]+=e.counts[i];return totals;}
     static String sdkSummary(Context c,String pkg,String sdk){
         int seen=count(c,pkg,"sdk."+sdk,"detected"),installed=count(c,pkg,"sdk."+sdk,"installed");
-        return installed>0?"今日匹配具体展示接口":seen>0?"今日检测到 SDK 类 · 尚无具体接口验证":"今日未检测";
+        String f="sdk."+sdk;
+        int shown=count(c,pkg,f,"shown"),reward=count(c,pkg,f,"reward_event"),hidden=count(c,pkg,f,"hidden"),fallback=count(c,pkg,f,"adapter_fallback");
+        return (installed>0?"今日匹配具体接口":seen>0?"今日检测到 SDK 类 · 尚无具体接口验证":"今日未检测")
+                +(shown+reward+hidden+fallback>0?" · 展示 "+shown+" · 奖励回调 "+reward+" · 退出 "+hidden+" · 回退 "+fallback:"");
     }
     static String summary(Context c,String pkg,String f) {
         String compat=c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getString(pkg+"."+f+".compat","");

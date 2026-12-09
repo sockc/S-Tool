@@ -276,7 +276,7 @@ public final class FeatureRegistry {
                                             "关闭 App 内开启通知/推送引导；不修改通知权限",
                                             false),
                                     sub(UNIVERSAL_AD_BANNER,"通用横幅广告净化（实验）",
-                                            "仅隐藏已识别的 AdMob 原生横幅 View；不拦截广告请求或奖励",false),
+                                            "仅隐藏已识别的 AdMob / MAX 原生横幅 View；不拦截广告请求或奖励",false),
                                     sub(UNIVERSAL_REWARDED_CLOSE,"激励广告完成后关闭（实验）",
                                             "仅 AdMob 真实奖励回调后、同一广告窗口且唯一明确关闭控件；不跳过播放",false),
                                     sub(UNIVERSAL_AD_DIAGNOSTICS,"广告 SDK 诊断",
