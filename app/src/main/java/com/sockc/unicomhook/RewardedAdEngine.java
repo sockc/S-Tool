@@ -32,6 +32,9 @@ public final class RewardedAdEngine implements HookModule {
     private final WeakIdentityRegistry<Boolean> loadListeners=new WeakIdentityRegistry<>(256);
     private final WeakIdentityRegistry<Boolean> bannerTracked=new WeakIdentityRegistry<>(256);
     private final WeakIdentityRegistry<Boolean> bannerReported=new WeakIdentityRegistry<>(256);
+    private final Set<View> bannerPending=Collections.newSetFromMap(new WeakHashMap<>());
+    private boolean lifecycleReady;
+    private long scheduledToken;
     private boolean maxPresent;
     private volatile WeakReference<Activity> foreground=new WeakReference<>(null);
     private volatile long windowToken;
@@ -53,7 +56,7 @@ public final class RewardedAdEngine implements HookModule {
         if(maxPresent&&!new MaxRewardObserver(loader).install())AdRuntimeStats.emit("sdk.max","adapter_fallback",1);
         int load=0;
         if(closeEnabled||bannerEnabled||diagnostic){
-            try{installActivityHooks();}catch(Throwable t){fallback();}
+            try{installActivityHooks();lifecycleReady=true;}catch(Throwable t){fallback();}
             load+=installGoogleLoad("com.google.android.gms.ads.rewarded.RewardedAd");
             load+=installGoogleLoad("com.google.android.gms.ads.rewardedinterstitial.RewardedInterstitialAd");
         }
@@ -173,8 +176,9 @@ public final class RewardedAdEngine implements HookModule {
         if(!resumed||!destroyed||!paused)throw new IllegalStateException("Activity hook not installed");
     }
     private void schedule(long token){
-        if(!closeEnabled||maxPresent||token!=windowToken)return;
+        if(!closeEnabled||!lifecycleReady||maxPresent||token!=windowToken||scheduledToken==token)return;
         Activity a=foreground.get();if(a==null||!RewardedClosePolicy.googleAdWindow(a.getClass().getName()))return;
+        scheduledToken=token;
         WeakReference<Activity> ref=new WeakReference<>(a);
         for(long delay:new long[]{250,750,1500,3000,5000,8000})main.postDelayed(()->attempt(token,ref.get()),delay);
     }
@@ -228,7 +232,7 @@ public final class RewardedAdEngine implements HookModule {
         Class<?> maxFormat=AdSdkDetector.find(loader,"com.applovin.mediation.MaxAdFormat");
         if(maxView!=null&&maxFormat!=null)try{
             Method format=maxView.getMethod("getAdFormat");
-            Object b=maxFormat.getField("BANNER").get(null),m=maxFormat.getField("MREC").get(null),leader=maxFormat.getField("LEADER").get(null);
+            Object b=maxFormat.getField("BANNER").get(null),m=maxFormat.getField("MREC").get(null),leader=optionalField(maxFormat,"LEADER");
             max=hook(method(maxView,"loadAd"),new XC_MethodHook(){
                 @Override protected void afterHookedMethod(MethodHookParam p){
                     if(p.hasThrowable()||!maxView.isInstance(p.thisObject)||!(p.thisObject instanceof View))return;
@@ -238,6 +242,7 @@ public final class RewardedAdEngine implements HookModule {
         }catch(Throwable ignored){}
         AdRuntimeStats.emit(BANNER,google||max?"compatible":"unsupported",1);
     }
+    private Object optionalField(Class<?> type,String name){try{return type.getField(name).get(null);}catch(Throwable ignored){return null;}}
     private void trackBanner(View v){
         WeakReference<View> ref=new WeakReference<>(v);
         main.post(()->{
@@ -252,7 +257,8 @@ public final class RewardedAdEngine implements HookModule {
                 });
             }
             hideBanner(target);
-            for(long delay:new long[]{250,750,1500,3000})main.postDelayed(()->{View current=ref.get();if(current!=null)hideBanner(current);},delay);
+            if(!bannerPending.add(target))return;
+            for(long delay:new long[]{250,750,1500,3000})main.postDelayed(()->{View current=ref.get();if(current!=null){hideBanner(current);if(delay==3000)bannerPending.remove(current);}},delay);
         });
     }
     private void hideBanner(View v){

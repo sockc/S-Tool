@@ -1,0 +1,59 @@
+name: Publish S Tool v1.5.4
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-v154.yml'
+permissions:
+  contents: write
+concurrency:
+  group: release-v1.5.4
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate version, release and signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          grep -F 'versionName "1.5.4"' app/build.gradle
+          grep -F 'versionCode 1540' app/build.gradle
+          if git ls-remote --exit-code --tags origin refs/tags/v1.5.4; then
+            echo "Tag already exists; refuse to overwrite"
+            exit 1
+          fi
+          test -n "$SIGNING_KEY_BASE64"
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Restore signing keystore
+        run: |
+          umask 077
+          echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/s-tool-release.jks"
+      - name: Verify policy and build signed release
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/s-tool-release.jks
+        run: gradle --no-daemon clean verifyMarketingPopupPolicy verifyTiktokFeedPolicy verifyHookDispatch verifyStabilityPolicy verifyNotificationPromptPolicy verifyHomeAppPolicy verifyFirewallPolicy verifyAppConfigPolicy verifyRewardedAdPolicy verifyAdLifecyclePolicy assembleRelease
+      - name: Publish APK and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/release/app-release.apk S-Tool-v1.5.4.apk
+          sha256sum S-Tool-v1.5.4.apk > S-Tool-SHA256.txt
+          gh release create v1.5.4 S-Tool-v1.5.4.apk S-Tool-SHA256.txt --target "$GITHUB_SHA" --title "S Tool v1.5.4" --notes "广告生命周期实验优化：弱引用回调、AdMob 窗口绑定和 MAX 真实回调诊断、原生横幅适配；MAX 不自动关闭，其他 SDK 保持识别。默认关闭，实机兼容待验收，Airvoy 不变。"

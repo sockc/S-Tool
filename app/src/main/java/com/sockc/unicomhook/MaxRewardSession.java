@@ -23,7 +23,7 @@ final class MaxRewardSession {
         earned=true;return true;
     }
     synchronized boolean hidden(Object a,Object l,long now){
-        if(!active(now)||ad.get()!=a||listener.get()!=l||a==null||l==null)return false;
+        if(!active(now)||ambiguous||ad.get()!=a||listener.get()!=l||a==null||l==null)return false;
         clear();return true;
     }
     private void clear(){active=false;earned=false;ambiguous=false;ad.clear();listener.clear();}

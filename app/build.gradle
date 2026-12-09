@@ -166,3 +166,10 @@ def rewardedAdVerify = tasks.register('verifyRewardedAdPolicy', JavaExec) {
 tasks.matching { it.name == 'preBuild' }.configureEach {
     dependsOn rewardedAdVerify
 }
+
+def adLifecycleVerify = tasks.register('verifyAdLifecyclePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.AdLifecyclePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn adLifecycleVerify }
