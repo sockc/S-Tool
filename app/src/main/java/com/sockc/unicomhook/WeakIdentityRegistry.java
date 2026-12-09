@@ -1,25 +1,33 @@
 package com.sockc.unicomhook;
+import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
-/** Bounded weak keys, identity rather than app-defined equals/hashCode. Never evicts live keys. */
+/** Bounded weak identity keys; constant-time lookup instead of scanning all tracked objects. */
 final class WeakIdentityRegistry<V> {
-    private static final class Entry<V>{
-        final WeakReference<Object> key; final V value;
-        Entry(Object k,V v){key=new WeakReference<>(k);value=v;}
+    private static final class Key extends WeakReference<Object>{
+        final int hash;
+        Key(Object o,ReferenceQueue<Object> q){super(o,q);hash=System.identityHashCode(o);}
+        @Override public int hashCode(){return hash;}
+        @Override public boolean equals(Object other){
+            if(this==other)return true;
+            if(!(other instanceof Key))return false;
+            Object a=get(),b=((Key)other).get();
+            return a!=null&&a==b;
+        }
     }
     private final int limit;
-    private final List<Entry<V>> entries=new ArrayList<>();
+    private final ReferenceQueue<Object> queue=new ReferenceQueue<>();
+    private final Map<Key,V> entries=new HashMap<>();
     WeakIdentityRegistry(int n){if(n<=0)throw new IllegalArgumentException();limit=n;}
-    private void prune(){for(Iterator<Entry<V>> it=entries.iterator();it.hasNext();)if(it.next().key.get()==null)it.remove();}
-    synchronized V get(Object key){if(key==null)return null;prune();for(Entry<V> e:entries)if(e.key.get()==key)return e.value;return null;}
+    private void prune(){Key key;while((key=(Key)queue.poll())!=null)entries.remove(key);}
+    synchronized V get(Object key){if(key==null)return null;prune();return entries.get(new Key(key,null));}
     synchronized boolean add(Object key,V value){
         if(key==null||value==null)return false;prune();
-        for(Entry<V> e:entries)if(e.key.get()==key)return false;
-        if(entries.size()>=limit)return false;
-        entries.add(new Entry<>(key,value));return true;
+        Key lookup=new Key(key,null);
+        if(entries.containsKey(lookup)||entries.size()>=limit)return false;
+        entries.put(new Key(key,queue),value);return true;
     }
     synchronized int size(){prune();return entries.size();}
 }

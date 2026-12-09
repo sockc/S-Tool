@@ -176,6 +176,7 @@ public final class ConfigProvider extends ContentProvider {
         boolean own = Binder.getCallingUid() == android.os.Process.myUid();
         if (!own && (callerPackages == null || callerPackages.length == 0)) return null;
         java.util.Set<String> allowed = ConfigScopePolicy.allowedKeys(callerPackages,own);
+        java.util.Map<String,?> snapshot=preferences.getAll();
         Bundle result = new Bundle();
 
         result.putBoolean(
@@ -197,19 +198,11 @@ public final class ConfigProvider extends ContentProvider {
             boolean value;
 
             if ("unicom.screenshot_privacy".equals(key)
-                    && !preferences.contains(key)
-                    && preferences.contains(
-                    "screenshot_privacy"
-            )) {
-                value = preferences.getBoolean(
-                        "screenshot_privacy",
-                        defaultValue
-                );
+                    && !snapshot.containsKey(key)
+                    && snapshot.containsKey("screenshot_privacy")) {
+                Object old=snapshot.get("screenshot_privacy");value=old instanceof Boolean?(Boolean)old:defaultValue;
             } else {
-                value = preferences.getBoolean(
-                        key,
-                        defaultValue
-                );
+                Object stored=snapshot.get(key);value=stored instanceof Boolean?(Boolean)stored:defaultValue;
             }
 
             result.putBoolean(
@@ -219,7 +212,7 @@ public final class ConfigProvider extends ContentProvider {
         }
 
         for (java.util.Map.Entry<String, ?> entry
-                : preferences.getAll().entrySet()) {
+                : snapshot.entrySet()) {
             String key =
                     entry.getKey();
             Object value =
@@ -239,10 +232,7 @@ public final class ConfigProvider extends ContentProvider {
 
         result.putLong(
                 FeaturePrefs.KEY_LAST_CHANGED_AT,
-                preferences.getLong(
-                        FeaturePrefs.KEY_LAST_CHANGED_AT,
-                        0L
-                )
+                snapshot.get(FeaturePrefs.KEY_LAST_CHANGED_AT) instanceof Long?(Long)snapshot.get(FeaturePrefs.KEY_LAST_CHANGED_AT):0L
         );
 
         return result;

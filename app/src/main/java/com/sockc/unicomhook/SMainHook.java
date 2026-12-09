@@ -17,7 +17,7 @@ public final class SMainHook
     private static final String TAG =
             "S-Tool/Main: ";
 
-    private final Set<String> registeredProcesses =
+    private static final Set<String> registeredProcesses =
             Collections.synchronizedSet(
                     new HashSet<>()
             );
@@ -171,10 +171,7 @@ public final class SMainHook
                         + lpparam.processName
         );
 
-        String processKey =
-                lpparam.processName != null
-                        ? lpparam.processName
-                        : lpparam.packageName;
+        String processKey=HookDispatchPolicy.processKey(lpparam.packageName,lpparam.processName);
 
         if (!registeredProcesses.add(
                 processKey
@@ -233,26 +230,23 @@ public final class SMainHook
                                             context
                                     );
 
-                            dispatchHooks(
-                                    lpparam,
-                                    config,
-                                    context
-                            );
+                            if(!HookDispatchPolicy.ready(config.ready(),lpparam.packageName,context.getPackageName())){
+                                XposedBridge.log(TAG+"配置未就绪，跳过本进程功能初始化；请重启目标应用");
+                                return;
+                            }
+                            dispatchHooks(lpparam,config,context);
                         }
                     }
             );
         } catch (Throwable throwable) {
             XposedBridge.log(
                     TAG
-                            + "Application.attach Hook 失败，使用默认配置分发: "
+                            + "Application.attach Hook 失败，跳过分发: "
                             + throwable
             );
 
-            dispatchHooks(
-                    lpparam,
-                    HookConfig.load(),
-                    null
-            );
+            // Never install with an unverified default configuration.
+            registeredProcesses.remove(processKey);
         }
     }
 
@@ -261,7 +255,9 @@ public final class SMainHook
             HookConfig config,
             Context context
     ) {
+        if(!HookDispatchPolicy.ready(config.ready(),lpparam.packageName,context==null?null:context.getPackageName()))return;
         AdRuntimeStats.initialize(context, lpparam.packageName);
+        HookDispatchPolicy dispatch=new HookDispatchPolicy();
         // Single engine instance per process, before ordinary UI scanners.
         if (!"com.airvoy.airvoy".equals(lpparam.packageName)
                 &&config.isEnabled(FeatureRegistry.UNIVERSAL_TOOLS)
@@ -322,10 +318,16 @@ public final class SMainHook
             }
             String reportId = entry.requiredSubFeatureId != null ? entry.requiredSubFeatureId : entry.featureId;
             if ("com.sockc.unicomhook.TiktokFeedHook".equals(entry.delegateClassName)) reportId = "tiktok.feed_ads";
+            if(!HookDispatchPolicy.eligible(entry.delegateClassName,lpparam.packageName,lpparam.processName))continue;
+            HookDispatchPolicy.Result previous=dispatch.result(entry.delegateClassName);
+            if(previous!=null){
+                ConfigProvider.reportHookResult(context,lpparam.packageName,reportId,previous.success,previous.error);
+                continue;
+            }
             try {
                 Class<?> hookClass =
                         XposedHelpers.findClass(
-                                entry.delegateClassName,
+                                HookDispatchPolicy.delegate(entry.delegateClassName),
                                 SMainHook.class
                                         .getClassLoader()
                         );
@@ -347,6 +349,7 @@ public final class SMainHook
                                 lpparam
                         );
 
+                dispatch.record(entry.delegateClassName,true,null);
                 ConfigProvider.reportHookResult(
                         context,
                         lpparam.packageName,
@@ -370,6 +373,7 @@ public final class SMainHook
                                 + summary
                 );
 
+                dispatch.record(entry.delegateClassName,false,summary);
                 ConfigProvider.reportHookResult(
                         context,
                         lpparam.packageName,

@@ -13,6 +13,8 @@ final class HookConfig {
     private static volatile HookConfig cached;
 
     private final Bundle providerValues;
+    private static String cachedPackage;
+    boolean ready(){return providerValues!=null;}
 
     private HookConfig(
             Bundle providerValues
@@ -24,19 +26,13 @@ final class HookConfig {
     static HookConfig load(
             Context context
     ) {
-        HookConfig existing =
-                cached;
-
-        if (existing != null && existing.providerValues != null) {
-            return existing;
-        }
-
         synchronized (HookConfig.class) {
-            existing = cached;
-
-            if (existing != null && existing.providerValues != null) {
-                return existing;
-            }
+            if(context==null)return new HookConfig(null);
+            String pkg=context.getPackageName();
+            HookConfig existing=cached;
+            if(existing!=null&&existing.ready()&&pkg.equals(cachedPackage))return existing;
+            // Do not expose an older package's snapshot to a no-context load while fetching.
+            cached=null;cachedPackage=null;
 
             Bundle providerValues =
                     loadFromProvider(
@@ -51,7 +47,7 @@ final class HookConfig {
             } else {
                 XposedBridge.log(
                         TAG
-                                + "ConfigProvider 不可用，使用功能默认值"
+                                + "ConfigProvider 不可用，跳过本次 Hook 初始化"
                 );
             }
 
@@ -59,8 +55,8 @@ final class HookConfig {
                     new HookConfig(
                             providerValues
                     );
-            cached =
-                    existing;
+            cachedPackage=pkg;
+            cached=existing;
             return existing;
         }
     }
@@ -82,7 +78,7 @@ final class HookConfig {
 
                 XposedBridge.log(
                         TAG
-                                + "尚无目标 Context，使用功能默认值"
+                                + "尚无目标 Context，暂不启用功能"
                 );
             }
 
@@ -186,8 +182,8 @@ final class HookConfig {
             String key,
             boolean defaultValue
     ) {
-        if (providerValues != null
-                && providerValues.containsKey(
+        if(providerValues==null)return false;
+        if (providerValues.containsKey(
                 key
         )) {
             return providerValues.getBoolean(
