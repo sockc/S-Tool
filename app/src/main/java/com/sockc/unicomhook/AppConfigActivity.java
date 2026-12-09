@@ -82,7 +82,7 @@ public final class AppConfigActivity extends Activity {
                 add(body,c,8);
             }
         }
-        addCapabilities(values,"通用去广告",true);addCapabilities(values,"隐私保护",false);
+        addCapabilities(values,"通用去广告",true);addRewardSettings(values);addCapabilities(values,"隐私保护",false);
         add(body,text("网络控制",19,TEXT,true),16);networkCard=card();networkStatus=text("",13,GRAY,false);networkCard.addView(networkStatus);
         LinearLayout networkButtons=row();networkCheck=button("核对规则");networkCheck.setOnClickListener(v->checkNetwork());networkAction=button("断网");networkAction.setOnClickListener(v->changeNetwork());networkButtons.addView(networkCheck,new LinearLayout.LayoutParams(0,-2,1));networkButtons.addView(networkAction,new LinearLayout.LayoutParams(0,-2,1));add(networkCard,networkButtons,6);add(body,networkCard,8);
         Button reset=button("恢复当前 APP 默认配置");reset.setEnabled(bridge);reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("恢复当前 APP 默认配置？").setMessage("只恢复此 APP 独有的专项开关及逐应用选择。共用专项、全局开关、号码备注、断网规则和 Scope 保持不变。").setNegativeButton("取消",null).setPositiveButton("恢复",(d,w)->resetApp()).show());add(body,reset,16);
@@ -93,12 +93,29 @@ public final class AppConfigActivity extends Activity {
         add(body,text(title,19,TEXT,true),16);LinearLayout c=card();
         for(String cap:FeatureRegistry.universalCapabilities()){
             if(cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+".")!=tools)continue;
+            if(FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(cap)||FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS.equals(cap)
+                    ||"com.airvoy.airvoy".equals(pkg)&&FeatureRegistry.UNIVERSAL_AD_BANNER.equals(cap))continue;
             String key=FeatureRegistry.universalAppKey(cap,pkg);boolean selected=HomeAppPolicy.enabled(values,key),global=AppConfigPolicy.globalEnabled(values,cap);
             String summary=FeatureRegistry.universalCapabilitySummary(cap);
             if(!global)summary+=" · 全局已关闭"+(selected?"（保留本应用选择）":"");
             add(c,switchRow(FeatureRegistry.universalCapabilityTitle(cap),summary,selected,bridge,on->changeUniversal(cap,on)),4);
             if(selected&&!global){Button enable=button("启用全局并应用本项");enable.setEnabled(bridge);enable.setOnClickListener(v->confirmGlobal(cap));add(c,enable,0);}
         }add(body,c,8);
+    }
+    private void addRewardSettings(Map<String,?> values){
+        add(body,text("激励广告优化 · 实验",19,TEXT,true),16);
+        LinearLayout c=card();
+        if("com.airvoy.airvoy".equals(pkg)){add(c,text("Airvoy 专项开发暂停，本实验引擎不在此 APP 启动。",12,WARN,false),0);add(body,c,8);return;}
+        for(String cap:new String[]{FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS}){
+            String key=FeatureRegistry.universalAppKey(cap,pkg);boolean selected=HomeAppPolicy.enabled(values,key),global=AppConfigPolicy.globalEnabled(values,cap);
+            add(c,switchRow(FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)+(!global?" · 全局关闭":""),selected,bridge,on->changeUniversal(cap,on)),4);
+            if(selected&&!global){Button enable=button("启用全局并应用本项");enable.setEnabled(bridge);enable.setOnClickListener(v->confirmGlobal(cap));add(c,enable,0);}
+        }
+        add(c,text("今日真实奖励回调 "+AdRuntimeStats.count(this,pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,"reward_event")+" 次",13,TEXT,true),8);
+        add(c,text(AdRuntimeStats.summary(this,pkg,FeatureRegistry.UNIVERSAL_REWARDED_CLOSE),12,GRAY,false),4);
+        for(String[] sdk:AdSdkDetector.SDK)add(c,text(sdk[1]+"："+AdRuntimeStats.sdkSummary(this,pkg,sdk[0]),12,GRAY,false),4);
+        add(c,text("只自动点击同一已识别广告窗口中的唯一明确关闭控件。回调不代表奖励已到账；后续推广页、商店跳转和下载拦截暂未启用。其他 SDK 仅检测。",12,WARN,false),8);
+        add(body,c,8);
     }
     interface Change{void set(boolean on);}
     private View switchRow(String title,String description,boolean checked,boolean enabled,Change change){

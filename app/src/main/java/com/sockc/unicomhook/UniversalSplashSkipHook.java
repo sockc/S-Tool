@@ -352,7 +352,7 @@ public final class UniversalSplashSkipHook
             Activity activity,
             String source
     ) {
-        if (!isTargetActivity(
+        if (RewardedAdEngine.ordinaryProtected()||!isTargetActivity(
                 activity
         )) {
             return;

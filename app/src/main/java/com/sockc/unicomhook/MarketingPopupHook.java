@@ -210,6 +210,7 @@ public final class MarketingPopupHook implements HookModule {
     }
 
     private void scan(View root, boolean separateWindow, String source) {
+        if(RewardedAdEngine.ordinaryProtected())return;
         clicked.keySet().removeIf(v -> v == null || !v.isAttachedToWindow() || !v.isShown());
         if (!visible(root) || (separateWindow && Boolean.TRUE.equals(clicked.get(root)))) return;
         if (!separateWindow) {
