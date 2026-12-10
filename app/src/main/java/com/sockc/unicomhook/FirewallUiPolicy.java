@@ -32,7 +32,7 @@ final class FirewallUiPolicy {
             if(!eligible)return AppState.PROTECTED;
             if(snapshot==null)return observedRule(uid)?AppState.PARTIAL:AppState.UNKNOWN;
             if(!snapshot.any(uid))return AppState.NO_RULE;
-            return snapshot.blocked(uid)?AppState.BLOCKED:AppState.PARTIAL;
+            return snapshot.blocked(uid)&&snapshot.v4.count(uid)==1&&snapshot.v6.count(uid)==1?AppState.BLOCKED:AppState.PARTIAL;
         }
         boolean canChange(AppState s,boolean busy){
             return !busy&&snapshot!=null&&(s==AppState.NO_RULE||s==AppState.BLOCKED||s==AppState.PARTIAL);
