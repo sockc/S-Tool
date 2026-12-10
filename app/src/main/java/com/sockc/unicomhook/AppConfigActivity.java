@@ -20,7 +20,7 @@ import java.util.concurrent.Executors;
 
 public final class AppConfigActivity extends Activity {
     static final String EXTRA_PACKAGE="app_package";
-    private static final int BG=0xfff1f6fd,TEXT=0xff142339,BLUE=0xff1667ee,GRAY=0xff676d78,GREEN=0xff1a8f56,WARN=0xffb66b00;
+    private static final int BG=ToolUi.BG,TEXT=ToolUi.TEXT,BLUE=ToolUi.ACCENT,GRAY=ToolUi.MUTED,GREEN=ToolUi.SUCCESS,WARN=ToolUi.WARNING;
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private String pkg;
     private ApplicationInfo app;
@@ -41,8 +41,8 @@ public final class AppConfigActivity extends Activity {
         if(!AppConfigPolicy.validPackage(pkg)||pkg.equals(getPackageName())||pkg.equals("com.android.systemui")||pkg.equals("com.android.settings")){finish();return;}
         try{app=getPackageManager().getApplicationInfo(pkg,0);}catch(Exception e){finish();return;}
         FeaturePrefs.OpenResult opened=FeaturePrefs.open(this);prefs=opened.preferences;bridge=opened.crossProcessAvailable;
-        getWindow().setStatusBarColor(Color.WHITE);getWindow().setNavigationBarColor(BG);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        scroll=new ScrollView(this);scroll.setFillViewport(true);body=column();body.setBackgroundColor(BG);body.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(body);setContentView(scroll);
+        ToolUi.window(this);
+        scroll=new ScrollView(this);scroll.setFillViewport(true);body=column();body.setBackgroundColor(BG);body.setPadding(dp(ToolUi.PAGE_PADDING),dp(12),dp(ToolUi.PAGE_PADDING),dp(18));scroll.addView(body);setContentView(scroll);
         ScopeServiceBridge.initialize();render();
     }
     @Override protected void onResume(){
@@ -61,17 +61,17 @@ public final class AppConfigActivity extends Activity {
     }
     private void render(){
         if(body==null||prefs==null)return;int y=scroll.getScrollY();body.removeAllViews();Map<String,?> values=prefs.getAll();
-        TextView back=text("‹ 返回应用",15,BLUE,true);back.setPadding(0,dp(8),0,dp(8));back.setOnClickListener(v->finish());body.addView(back);
+        TextView back=text("‹ 返回应用",15,BLUE,true);back.setPadding(dp(4),dp(8),dp(4),dp(8));back.setMinHeight(dp(48));back.setGravity(Gravity.CENTER_VERTICAL);back.setBackground(ToolUi.ripple(this,Color.TRANSPARENT,10));back.setFocusable(true);back.setOnClickListener(v->finish());body.addView(back);
         LinearLayout header=card(),r=row();ImageView icon=new ImageView(this);
         try{icon.setImageDrawable(app.loadIcon(getPackageManager()));}catch(Exception ignored){}
-        r.addView(icon,new LinearLayout.LayoutParams(dp(54),dp(54)));LinearLayout copy=column();copy.addView(text(String.valueOf(app.loadLabel(getPackageManager())),23,TEXT,true));add(copy,text(pkg,11,GRAY,false),3);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);r.addView(copy,lp);header.addView(r);
-        counts=text("",14,TEXT,true);scope=text("",12,GRAY,false);add(header,counts,10);add(header,scope,5);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);r.addView(icon,new LinearLayout.LayoutParams(dp(46),dp(46)));LinearLayout copy=column();copy.addView(text(String.valueOf(app.loadLabel(getPackageManager())),20,TEXT,true));add(copy,text(pkg,11,GRAY,false),3);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);r.addView(copy,lp);header.addView(r);
+        counts=text("",14,TEXT,true);scope=text("",12,GRAY,false);LinearLayout overview=column();overview.setPadding(dp(10),dp(8),dp(10),dp(8));overview.setBackground(ToolUi.rounded(this,ToolUi.TINT,11));overview.addView(counts);add(overview,scope,4);add(header,overview,10);
         LinearLayout actions=row();scopeAction=button("检查 / 申请 Scope");scopeAction.setOnClickListener(v->requestScope());restart=button("重启应用");restart.setOnClickListener(v->restartApp());
-        actions.addView(scopeAction,new LinearLayout.LayoutParams(0,-2,1));actions.addView(restart,new LinearLayout.LayoutParams(0,-2,1));add(header,actions,7);add(body,header,8);
+        ToolUi.addPair(actions,scopeAction,restart);add(header,actions,7);add(body,header,8);
         if(!bridge)add(body,text("配置桥不可用，暂不允许修改 Hook 开关。",13,WARN,true),8);
         List<FeatureRegistry.Feature> features=AppConfigPolicy.dedicated(pkg);
         if(!features.isEmpty()){
-            add(body,text("专项增强",19,TEXT,true),16);
+            add(body,ToolUi.heading(this,"专项增强"),16);
             for(FeatureRegistry.Feature f:features){
                 LinearLayout c=card();boolean shared=AppConfigPolicy.shared(f);boolean master=HomeAppPolicy.enabled(values,f.id);
                 add(c,switchRow(f.title+(f.subFeatures.isEmpty()?"":" · 总开关"),f.summary,master,bridge,(on)->changeDedicated(f,f.id,on)),0);
@@ -83,14 +83,14 @@ public final class AppConfigActivity extends Activity {
             }
         }
         addCapabilities(values,"通用去广告",true);addRewardSettings(values);addCapabilities(values,"隐私保护",false);
-        add(body,text("网络控制",19,TEXT,true),16);networkCard=card();networkStatus=text("",13,GRAY,false);networkCard.addView(networkStatus);
-        LinearLayout networkButtons=row();networkCheck=button("核对规则");networkCheck.setOnClickListener(v->checkNetwork());networkAction=button("断网");networkAction.setOnClickListener(v->changeNetwork());networkButtons.addView(networkCheck,new LinearLayout.LayoutParams(0,-2,1));networkButtons.addView(networkAction,new LinearLayout.LayoutParams(0,-2,1));add(networkCard,networkButtons,6);add(body,networkCard,8);
-        Button reset=button("恢复当前 APP 默认配置");reset.setEnabled(bridge);reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("恢复当前 APP 默认配置？").setMessage("只恢复此 APP 独有的专项开关及逐应用选择。共用专项、全局开关、号码备注、断网规则和 Scope 保持不变。").setNegativeButton("取消",null).setPositiveButton("恢复",(d,w)->resetApp()).show());add(body,reset,16);
+        add(body,ToolUi.heading(this,"网络控制"),16);networkCard=card();networkStatus=text("",13,GRAY,false);networkCard.addView(networkStatus);
+        LinearLayout networkButtons=row();networkCheck=button("核对规则");networkCheck.setOnClickListener(v->checkNetwork());networkAction=button("断网");networkAction.setOnClickListener(v->changeNetwork());ToolUi.addPair(networkButtons,networkCheck,networkAction);add(networkCard,networkButtons,6);add(body,networkCard,8);
+        Button reset=button("恢复当前 APP 默认配置");ToolUi.styleButton(reset,true);reset.setEnabled(bridge);reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("恢复当前 APP 默认配置？").setMessage("只恢复此 APP 独有的专项开关及逐应用选择。共用专项、全局开关、号码备注、断网规则和 Scope 保持不变。").setNegativeButton("取消",null).setPositiveButton("恢复",(d,w)->resetApp()).show());add(body,reset,16);
         add(body,text("开关保存后立即更新配置界面。目标进程已缓存的 Hook 设置需重启 APP；断网规则独立于 LSPosed。",12,GRAY,false),8);
         updateSummary();updateNetwork();scroll.post(()->scroll.scrollTo(0,y));
     }
     private void addCapabilities(Map<String,?> values,String title,boolean tools){
-        add(body,text(title,19,TEXT,true),16);LinearLayout c=card();
+        add(body,ToolUi.heading(this,title),16);LinearLayout c=card();
         AdStatsSnapshot stats=tools?AdRuntimeStats.snapshot(this):null;
         if(tools&&!OrdinaryAdPreset.capabilities(pkg).isEmpty()){
             int total=OrdinaryAdPreset.capabilities(pkg).size();
@@ -100,7 +100,7 @@ public final class AppConfigActivity extends Activity {
             Button all=button("一键开启普通去广告"),off=button("关闭普通去广告");
             all.setEnabled(bridge&&effective<total);off.setEnabled(bridge&&selected>0);
             all.setOnClickListener(v->changeOrdinaryPreset(true));off.setOnClickListener(v->changeOrdinaryPreset(false));
-            actions.addView(all,new LinearLayout.LayoutParams(0,-2,1));actions.addView(off,new LinearLayout.LayoutParams(0,-2,1));add(c,actions,4);
+            ToolUi.addPair(actions,all,off);add(c,actions,4);
             add(c,text("仅批量设置下方普通广告项目；激励广告、通知引导、隐私、专项及断网保持独立。部分功能为实验性。",11,GRAY,false),4);
         }
         for(String cap:FeatureRegistry.universalCapabilities()){
@@ -140,7 +140,7 @@ public final class AppConfigActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("普通广告运行详情").setMessage(report.length()==0?"当前应用不支持普通广告快捷配置。":report.toString().trim()).setPositiveButton("关闭",null).show();
     }
     private void addRewardSettings(Map<String,?> values){
-        add(body,text("激励广告优化 · 实验",19,TEXT,true),16);
+        add(body,ToolUi.heading(this,"激励广告优化 · 实验"),16);
         LinearLayout c=card();
         if("com.airvoy.airvoy".equals(pkg)){add(c,text("Airvoy 专项开发暂停，本实验引擎不在此 APP 启动。",12,WARN,false),0);add(body,c,8);return;}
         for(String cap:new String[]{FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS}){
@@ -175,8 +175,8 @@ public final class AppConfigActivity extends Activity {
     }
     interface Change{void set(boolean on);}
     private View switchRow(String title,String description,boolean checked,boolean enabled,Change change){
-        LinearLayout r=row();r.setPadding(0,dp(7),0,dp(7));LinearLayout copy=column();copy.addView(text(title,15,TEXT,true));add(copy,text(description,11,GRAY,false),3);
-        r.addView(copy,new LinearLayout.LayoutParams(0,-2,1));Switch s=new Switch(this);s.setChecked(checked);s.setEnabled(enabled);s.setContentDescription(title);r.addView(s);
+        LinearLayout r=row();r.setMinimumHeight(dp(56));r.setPadding(0,dp(6),0,dp(6));LinearLayout copy=column();copy.addView(text(title,15,TEXT,true));add(copy,text(description,12,GRAY,false),3);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMarginEnd(dp(12));r.addView(copy,p);Switch s=new Switch(this);ToolUi.styleSwitch(s);s.setChecked(checked);s.setEnabled(enabled);s.setContentDescription(title);r.addView(s);
         s.setOnCheckedChangeListener((v,on)->{if(!updating)change.set(on);});return r;
     }
     private void changeDedicated(FeatureRegistry.Feature f,String key,boolean on){
@@ -272,21 +272,22 @@ public final class AppConfigActivity extends Activity {
         networkStatus.setText(label);networkStatus.setTextColor(restore||state==FirewallUiPolicy.AppState.UNOWNED||networkError!=null?WARN:GRAY);
         networkCheck.setEnabled(!busy&&RootNetworkFirewall.eligible(this,app));
         networkAction.setText(enabled?(restore?"恢复联网":"断网"):"不可操作");
+        ToolUi.styleButton(networkAction,enabled&&!restore);
         networkAction.setEnabled(enabled);
     }
     private void restartApp(){
         new AlertDialog.Builder(this).setTitle("重启目标 APP？").setMessage("使用 Root 强制停止当前 APP 并重新启动。未保存内容可能丢失。").setNegativeButton("取消",null).setPositiveButton("重启",(d,w)->runNetwork(()->{RootNetworkFirewall.restart(getApplicationContext(),pkg,app.uid);return null;},true)).show();
     }
     private void editSender(){
-        LinearLayout fields=column();fields.setPadding(dp(20),dp(12),dp(20),dp(4));EditText number=new EditText(this);number.setSingleLine(true);number.setInputType(InputType.TYPE_CLASS_PHONE);number.setHint("短信号码");fields.addView(number);EditText label=new EditText(this);label.setSingleLine(true);label.setHint("显示名称，留空删除");add(fields,label,8);
+        LinearLayout fields=column();fields.setPadding(dp(20),dp(12),dp(20),dp(4));EditText number=new EditText(this);number.setSingleLine(true);number.setInputType(InputType.TYPE_CLASS_PHONE);number.setHint("短信号码");ToolUi.styleInput(number);fields.addView(number);EditText label=new EditText(this);label.setSingleLine(true);label.setHint("显示名称，留空删除");ToolUi.styleInput(label);add(fields,label,8);
         new AlertDialog.Builder(this).setTitle("号码备注").setMessage("仅保存在本机，保存后重启 Google 信息生效。").setView(fields).setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{String sender=SmsSenderRecognizer.normalizeSender(number.getText().toString()),name=label.getText().toString().trim();if(sender==null||!name.isEmpty()&&!SmsSenderRecognizer.validName(name)){toast("号码或名称格式无效");return;}SharedPreferences.Editor e=prefs.edit();String key=SmsSenderOverrides.PREFIX+sender;if(name.isEmpty())e.remove(key);else e.putString(key,name);toast(e.putLong(FeaturePrefs.KEY_LAST_CHANGED_AT,System.currentTimeMillis()).commit()?"已保存":"保存失败");}).show();
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
-    private LinearLayout card(){LinearLayout l=column();l.setPadding(dp(14),dp(12),dp(14),dp(12));GradientDrawable bg=new GradientDrawable();bg.setColor(Color.WHITE);bg.setCornerRadius(dp(16));l.setBackground(bg);return l;}
+    private LinearLayout card(){return ToolUi.card(this);}
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setTypeface(Typeface.DEFAULT,bold?Typeface.BOLD:Typeface.NORMAL);return t;}
-    private Button button(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(BLUE);b.setTextSize(12);return b;}
+    private Button button(String s){Button b=new Button(this);b.setText(s);ToolUi.styleButton(b,false);return b;}
     private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private void add(LinearLayout parent,View child,int margin){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(margin);parent.addView(child,lp);}
 }
