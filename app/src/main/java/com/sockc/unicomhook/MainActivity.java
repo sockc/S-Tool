@@ -44,22 +44,9 @@ import java.util.Set;
 
 public final class MainActivity extends Activity {
 
-    private static final int COLOR_BG =
-            Color.rgb(241, 246, 253);
-    private static final int COLOR_CARD =
-            Color.WHITE;
-    private static final int COLOR_TEXT =
-            Color.rgb(20, 35, 57);
-    private static final int COLOR_SUBTEXT =
-            Color.rgb(103, 109, 120);
-    private static final int COLOR_ACCENT =
-            Color.rgb(22, 103, 238);
-    private static final int COLOR_OK =
-            Color.rgb(26, 143, 86);
-    private static final int COLOR_WARN =
-            Color.rgb(197, 119, 0);
-    private static final int COLOR_SUBCARD =
-            Color.rgb(248, 249, 251);
+    private static final int COLOR_BG=ToolUi.BG, COLOR_CARD=ToolUi.SURFACE,
+            COLOR_TEXT=ToolUi.TEXT, COLOR_SUBTEXT=ToolUi.MUTED, COLOR_ACCENT=ToolUi.ACCENT,
+            COLOR_OK=ToolUi.SUCCESS, COLOR_WARN=ToolUi.WARNING, COLOR_SUBCARD=0xfff8f9fb;
 
     private SharedPreferences preferences;
     private boolean crossProcessAvailable;
@@ -123,17 +110,7 @@ public final class MainActivity extends Activity {
     ) {
         super.onCreate(savedInstanceState);
 
-        getWindow().setStatusBarColor(
-                Color.WHITE
-        );
-        getWindow().setNavigationBarColor(
-                COLOR_BG
-        );
-        getWindow()
-                .getDecorView()
-                .setSystemUiVisibility(
-                        View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                );
+        ToolUi.window(this);
 
         ScopeServiceBridge.initialize();
 
@@ -247,7 +224,9 @@ public final class MainActivity extends Activity {
         body.addView(more,topMargin(dp(10)));return s;
     }
     private LinearLayout metric(String title,TextView number){LinearLayout c=vertical();c.addView(text(title,12,COLOR_SUBTEXT,Typeface.NORMAL));c.addView(number,topMargin(dp(3)));return c;}
-    private View linkRow(String glyph,String title,String detail,Runnable run){LinearLayout r=row();r.setPadding(0,dp(9),0,dp(9));ImageView icon=new ImageView(this);icon.setImageDrawable(new HomeGlyph(glyph,COLOR_ACCENT));icon.setPadding(dp(8),dp(8),dp(8),dp(8));icon.setBackground(rounded(0xffeaf2ff,12));r.addView(icon,new LinearLayout.LayoutParams(dp(40),dp(40)));LinearLayout copy=vertical();copy.addView(text(title,15,COLOR_TEXT,Typeface.BOLD));copy.addView(text(detail,12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(3)));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.leftMargin=dp(10);r.addView(copy,lp);r.addView(text("›",25,COLOR_SUBTEXT,Typeface.NORMAL));r.setOnClickListener(v->run.run());r.setFocusable(true);return r;}
+    private View linkRow(String glyph,String title,String detail,Runnable run){
+        return ToolUi.entry(this,glyph,title,detail,run).root;
+    }
     private View buildAppsPage(){
         appsScroll=pageScroll();LinearLayout body=pageBody(appsScroll);body.setFocusableInTouchMode(true);
         body.addView(text("应用管理",26,COLOR_TEXT,Typeface.BOLD));body.addView(text("已启用应用自动置顶 · 逐 App 管理",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
@@ -265,17 +244,35 @@ public final class MainActivity extends Activity {
     }
     private View buildStatsPage(){ScrollView s=pageScroll();LinearLayout b=pageBody(s);b.addView(text("统计与运行状态",26,COLOR_TEXT,Typeface.BOLD));b.addView(text("仅统计已记录的本地事件，不代表全部广告或提示。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));statsDirectory=vertical();b.addView(statsDirectory,topMargin(dp(12)));b.addView(buildStatusCard(),topMargin(dp(13)));return s;}
     private View buildSettingsPage(){
-        ScrollView s=pageScroll();LinearLayout body=pageBody(s);body.addView(text("设置",26,COLOR_TEXT,Typeface.BOLD));body.addView(text("S-Tool "+getVersion(getPackageName())+" · 保留原有配置",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));body.addView(heading("通用保护与功能",null,null),topMargin(dp(18)));
-        for(String cap:FeatureRegistry.universalCapabilities())if(cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+".")&&!FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(cap)&&!FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS.equals(cap))body.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)),topMargin(dp(8)));
+        ScrollView s=pageScroll();LinearLayout body=pageBody(s);
+        body.addView(text("设置",26,COLOR_TEXT,Typeface.BOLD));
+        body.addView(text("S-Tool "+getVersion(getPackageName()),13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
+        body.addView(heading("通用保护与功能",null,null),topMargin(dp(18)));
+        LinearLayout tools=ToolUi.card(this);
+        for(String cap:FeatureRegistry.universalCapabilities())
+            if(cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+".")&&!FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(cap)&&!FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS.equals(cap))
+                tools.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
+        body.addView(tools,topMargin(dp(8)));
         body.addView(heading("激励广告与诊断",null,null),topMargin(dp(18)));
-        for(String cap:new String[]{FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS})body.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)),topMargin(dp(8)));
+        LinearLayout reward=ToolUi.card(this);
+        for(String cap:new String[]{FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS})
+            reward.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
+        body.addView(reward,topMargin(dp(8)));
         body.addView(heading("隐私保护",null,null),topMargin(dp(18)));
-        for(String cap:FeatureRegistry.universalCapabilities())if(!cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+"."))body.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)),topMargin(dp(8)));
-        body.addView(linkRow("shield","应用断网","独立 Root 防火墙",()->openNetworkFirewall()),topMargin(dp(10)));
+        LinearLayout privacy=ToolUi.card(this);
+        for(String cap:FeatureRegistry.universalCapabilities())if(!cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+"."))
+            privacy.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
+        privacy.addView(linkRow("shield","应用断网","独立 Root 防火墙",()->openNetworkFirewall()));
+        body.addView(privacy,topMargin(dp(8)));
         body.addView(heading("配置备份与恢复",null,null),topMargin(dp(18)));
-        body.addView(linkRow("settings","导出功能配置","本地备份功能开关与逐 APP 选择",()->chooseConfigBackup(true)),topMargin(dp(8)));
-        body.addView(linkRow("settings","导入功能配置","校验文件并预览变更后合并",()->chooseConfigBackup(false)),topMargin(dp(8)));
-        body.addView(heading("批量配置",null,null),topMargin(dp(18)));body.addView(buildQuickActions(),topMargin(dp(8)));body.addView(text("修改配置后，请彻底结束目标 App 进程再打开；取消配置不会擅自移除 LSPosed 作用域。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(12)));return s;
+        LinearLayout backup=ToolUi.card(this);
+        backup.addView(linkRow("export","导出功能配置","本地备份功能开关与逐 APP 选择",()->chooseConfigBackup(true)));
+        backup.addView(linkRow("import","导入功能配置","校验文件并预览变更后合并",()->chooseConfigBackup(false)));
+        body.addView(backup,topMargin(dp(8)));
+        body.addView(heading("批量配置",null,null),topMargin(dp(18)));
+        body.addView(buildQuickActions(),topMargin(dp(8)));
+        body.addView(text("修改配置后，请彻底结束目标 App 进程再打开；取消配置不会擅自移除 LSPosed 作用域。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(12)));
+        return s;
     }
     private void chooseConfigBackup(boolean export){
         if(backupBusy)return;
@@ -543,86 +540,30 @@ public final class MainActivity extends Activity {
         }).setNegativeButton("关闭",null).show();
     }
 
-    private View buildUniversalMenuCard(
-            String capabilityId,
-            String titleValue,
-            String summaryValue
-    ) {
-        LinearLayout card = card();
-
-        LinearLayout row =
-                new LinearLayout(this);
-        row.setOrientation(
-                LinearLayout.HORIZONTAL
-        );
-        row.setGravity(
-                Gravity.CENTER_VERTICAL
-        );
-
-        LinearLayout copy = vertical();
-
-        TextView title = text(
-                titleValue,
-                17,
-                COLOR_TEXT,
-                Typeface.BOLD
-        );
-        copy.addView(title);
-
-        TextView status = text(
-                "",
-                12,
-                COLOR_SUBTEXT,
-                Typeface.NORMAL
-        );
-        copy.addView(
-                status,
-                topMargin(dp(3))
-        );
-
-        universalMenuStatusViews.put(
-                capabilityId,
-                status
-        );
-
-        TextView summary = text(
-                summaryValue,
-                12,
-                COLOR_SUBTEXT,
-                Typeface.NORMAL
-        );
-        copy.addView(
-                summary,
-                topMargin(dp(6))
-        );
-
-        row.addView(
-                copy,
-                new LinearLayout.LayoutParams(
-                        0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f
-                )
-        );
-
-        TextView arrow = text(
-                "›",
-                28,
-                COLOR_ACCENT,
-                Typeface.NORMAL
-        );
-        row.addView(arrow);
-
-        card.addView(row);
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.setOnClickListener(
-                view -> openAppSelector(
-                        capabilityId
-                )
-        );
-
-        return card;
+    private String capabilityGlyph(String id){
+        switch(id){
+            case FeatureRegistry.UNIVERSAL_LOCATION:return "location";
+            case FeatureRegistry.UNIVERSAL_SCREENSHOT:return "camera";
+            case FeatureRegistry.UNIVERSAL_CLIPBOARD:return "clipboard";
+            case FeatureRegistry.UNIVERSAL_DEVICE_ID:return "device";
+            case FeatureRegistry.UNIVERSAL_FILE_MEDIA:return "folder";
+            case FeatureRegistry.UNIVERSAL_APP_LIST:return "apps";
+            case FeatureRegistry.UNIVERSAL_SPLASH_SKIP:return "skip";
+            case FeatureRegistry.UNIVERSAL_MARKETING_POPUP:return "popup";
+            case FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT:return "bell";
+            case FeatureRegistry.UNIVERSAL_REWARDED_CLOSE:return "video";
+            case FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS:return "chart";
+            case FeatureRegistry.UNIVERSAL_WEB_AD_FILTER:return "web";
+            default:return "shield";
+        }
+    }
+    private View buildUniversalMenuCard(String capabilityId,String titleValue,String summaryValue){
+        ToolUi.Entry entry=ToolUi.entry(this,capabilityGlyph(capabilityId),titleValue,"",
+                ()->openAppSelector(capabilityId));
+        universalMenuStatusViews.put(capabilityId,entry.detail);
+        // Full explanation stays in the capability selector, compact status stays visible here.
+        entry.root.setTooltipText(summaryValue);
+        return entry.root;
     }
 
     private void openAppSelector(
@@ -689,9 +630,9 @@ public final class MainActivity extends Activity {
                 (enabled
                         ? "已开启"
                         : "已关闭")
-                        + " · 已选择 "
+                        + " · "
                         + selected
-                        + " 个 App"
+                        + " 个应用"
         );
 
         view.setTextColor(
@@ -2290,38 +2231,7 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout card() {
-        LinearLayout card = vertical();
-
-        card.setPadding(
-                dp(16),
-                dp(15),
-                dp(16),
-                dp(15)
-        );
-
-        GradientDrawable background =
-                new GradientDrawable();
-
-        background.setColor(
-                COLOR_CARD
-        );
-        background.setCornerRadius(
-                dp(15)
-        );
-        background.setStroke(
-                dp(1),
-                Color.rgb(
-                        232,
-                        234,
-                        238
-                )
-        );
-
-        card.setBackground(
-                background
-        );
-
-        return card;
+        return ToolUi.card(this);
     }
 
     private TextView sectionTitle(
