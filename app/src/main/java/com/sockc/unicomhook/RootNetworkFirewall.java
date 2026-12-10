@@ -71,7 +71,7 @@ final class RootNetworkFirewall {
                 if(!FirewallPolicy.safeUid(uid))continue;
                 String pkg=(String)e.getValue();
                 boolean valid=owned(c,uid,pkg);
-                if(valid)try{valid=eligible(c,c.getPackageManager().getApplicationInfo(pkg,0));}catch(Exception e){valid=false;}
+                if(valid)try{valid=eligible(c,c.getPackageManager().getApplicationInfo(pkg,0));}catch(Exception lookupFailure){valid=false;}
                 // Legacy bindings without installation identity are not trusted after reinstall.
                 if(state.any(uid)&&!valid)state=FirewallPolicy.change(BACKEND,uid,false);
                 if(!state.any(uid))forget(c,uid);
