@@ -203,8 +203,8 @@ public final class MainActivity extends Activity {
     }
     private ImageView iconAction(String glyph,String description,Runnable run){ImageView v=new ImageView(this);v.setImageDrawable(new HomeGlyph(glyph,COLOR_TEXT));v.setPadding(dp(10),dp(10),dp(10),dp(10));v.setBackground(rounded(Color.WHITE,13));v.setContentDescription(description);v.setFocusable(true);v.setLayoutParams(new LinearLayout.LayoutParams(dp(42),dp(42)));v.setOnClickListener(w->run.run());return v;}
     private View header(){
-        LinearLayout h=row();ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_launcher);h.addView(logo,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        LinearLayout copy=vertical();copy.addView(text("S-Tool",27,COLOR_TEXT,Typeface.BOLD));copy.addView(text("广告净化与增强工具",12,COLOR_SUBTEXT,Typeface.NORMAL));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.leftMargin=dp(10);h.addView(copy,lp);
+        LinearLayout h=row();ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_launcher);h.addView(logo,new LinearLayout.LayoutParams(dp(42),dp(42)));
+        LinearLayout copy=vertical();copy.addView(text("S-Tool",25,COLOR_TEXT,Typeface.BOLD));copy.addView(text("广告净化与增强工具",12,COLOR_SUBTEXT,Typeface.NORMAL));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.leftMargin=dp(10);h.addView(copy,lp);
         h.addView(iconAction("search","搜索应用",()->{showPage(1);appSearch.requestFocus();android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(imm!=null)imm.showSoftInput(appSearch,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);}));
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(dp(42),dp(42));rp.leftMargin=dp(8);h.addView(iconAction("settings","设置",()->showPage(3)),rp);return h;
     }
@@ -550,19 +550,64 @@ public final class MainActivity extends Activity {
         Intent i=new Intent(this,AppConfigActivity.class);i.putExtra(AppConfigActivity.EXTRA_PACKAGE,pkg);startActivity(i);
     }
     private void renderStats(long[] totals,List<AdRuntimeStats.TodayEntry> entries){
-        statsDirectory.removeAllViews();LinearLayout c=card();c.addView(text("今日已记录事件",18,COLOR_TEXT,Typeface.BOLD));LinearLayout metrics=row();weight(metrics,metric("确认控件消失",text(String.valueOf(totals[1]),27,COLOR_ACCENT,Typeface.BOLD)));weight(metrics,metric("过滤事件",text(String.valueOf(totals[2]),27,COLOR_ACCENT,Typeface.BOLD)));c.addView(metrics,topMargin(dp(12)));c.addView(text("请求 "+totals[0]+" 次 · 回退 "+totals[3]+" 次",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(9)));statsDirectory.addView(c);
+        statsDirectory.removeAllViews();
+        LinearLayout overview=card();
+        overview.addView(text("今日已记录事件",17,COLOR_TEXT,Typeface.BOLD));
+        LinearLayout metrics=row();
+        addMetricPair(metrics,metric("确认控件消失",text(String.valueOf(totals[1]),26,COLOR_ACCENT,Typeface.BOLD)),
+                metric("过滤事件",text(String.valueOf(totals[2]),26,COLOR_ACCENT,Typeface.BOLD)));
+        overview.addView(metrics,topMargin(dp(8)));
+        LinearLayout secondary=row();
+        addMetricPair(secondary,metric("请求次数",text(String.valueOf(totals[0]),22,COLOR_TEXT,Typeface.BOLD)),
+                metric("回退次数",text(String.valueOf(totals[3]),22,COLOR_TEXT,Typeface.BOLD)));
+        overview.addView(secondary,topMargin(dp(8)));statsDirectory.addView(overview);
         AdStatsSnapshot snap=AdRuntimeStats.snapshot(this);
-        LinearLayout storage=card();storage.addView(text("统计存储管理",18,COLOR_TEXT,Typeface.BOLD));
-        storage.addView(text("仅清理独立广告统计，不影响应用设置。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(8)));
-        storage.addView(smallAction("清理旧统计",()->confirmClearAdStats(false)),topMargin(dp(6)));
-        storage.addView(smallAction("清空全部广告统计",()->confirmClearAdStats(true)),topMargin(dp(6)));
-        statsDirectory.addView(storage,topMargin(dp(8)));
-        LinearLayout sdk=card();sdk.addView(text("广告 SDK 运行诊断",18,COLOR_TEXT,Typeface.BOLD));
-        sdk.addView(text("今日识别/回调记录涉及 "+snap.packages().size()+" 个应用 · SDK 展示 "+snap.sdkTotal("shown")+" · 奖励回调 "+(snap.sdkTotal("reward_event")+snap.admobRewardTotal())+" · 退出 "+snap.sdkTotal("hidden")+" · 回退 "+snap.sdkTotal("adapter_fallback"),12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(8)));
-        sdk.addView(text("SDK 回调单独统计，不等于奖励到账或广告屏蔽成功。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
-        sdk.addView(smallAction("查看各 APP SDK 诊断",()->showSdkDiagnostics()),topMargin(dp(8)));statsDirectory.addView(sdk,topMargin(dp(8)));
-        for(AdRuntimeStats.TodayEntry entry:entries){LinearLayout v=card();LinearLayout r=row();r.addView(appIcon(entry.pkg,32));TextView label=text(appLabels.getOrDefault(entry.pkg,entry.pkg),15,COLOR_TEXT,Typeface.BOLD);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.leftMargin=dp(8);r.addView(label,lp);v.addView(r);String name=FeatureRegistry.universalCapabilityTitle(entry.feature);if(name.equals(entry.feature)){if(entry.feature.equals("taobao.cold_splash"))name="淘宝冷启动";else if(entry.feature.equals("taobao.warm_splash"))name="淘宝热启动";else if(entry.feature.equals("tiktok.feed_ads"))name="TikTok 推荐流";else{FeatureRegistry.Feature f=FeatureRegistry.findFeature(entry.feature);if(f!=null)name=f.title;}}v.addView(text(name,13,COLOR_TEXT,Typeface.BOLD),topMargin(dp(6)));v.addView(text(AdRuntimeStats.summary(snap,entry.pkg,entry.feature),12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));statsDirectory.addView(v,topMargin(dp(8)));}
-        if(entries.isEmpty())statsDirectory.addView(text("暂无今日统计记录。",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(10)));
+        statsDirectory.addView(heading("广告 SDK 运行诊断",null,null),topMargin(dp(16)));
+        LinearLayout sdk=card();
+        sdk.addView(text("今日识别 / 回调涉及 "+snap.packages().size()+" 个应用",14,COLOR_TEXT,Typeface.BOLD));
+        LinearLayout sdkA=row();
+        addMetricPair(sdkA,metric("SDK 展示",text(String.valueOf(snap.sdkTotal("shown")),22,COLOR_TEXT,Typeface.BOLD)),
+                metric("奖励回调",text(String.valueOf(snap.sdkTotal("reward_event")+snap.admobRewardTotal()),22,COLOR_TEXT,Typeface.BOLD)));
+        sdk.addView(sdkA,topMargin(dp(8)));
+        LinearLayout sdkB=row();
+        addMetricPair(sdkB,metric("退出",text(String.valueOf(snap.sdkTotal("hidden")),22,COLOR_TEXT,Typeface.BOLD)),
+                metric("回退",text(String.valueOf(snap.sdkTotal("adapter_fallback")),22,COLOR_TEXT,Typeface.BOLD)));
+        sdk.addView(sdkB,topMargin(dp(8)));
+        sdk.addView(text("SDK 回调单独统计，不等于奖励到账或广告屏蔽成功。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(8)));
+        sdk.addView(smallAction("查看各 APP SDK 诊断",()->showSdkDiagnostics()),topMargin(dp(8)));
+        statsDirectory.addView(sdk,topMargin(dp(6)));
+        statsDirectory.addView(heading("今日应用明细",null,null),topMargin(dp(16)));
+        LinearLayout details=ToolUi.group(this);
+        for(AdRuntimeStats.TodayEntry entry:entries){
+            LinearLayout item=row();item.setPadding(dp(4),dp(9),dp(4),dp(9));item.setGravity(Gravity.TOP);
+            item.addView(appIcon(entry.pkg,32));
+            LinearLayout copy=vertical();
+            copy.addView(text(appLabels.getOrDefault(entry.pkg,entry.pkg),15,COLOR_TEXT,Typeface.BOLD));
+            String name=FeatureRegistry.universalCapabilityTitle(entry.feature);
+            if(name.equals(entry.feature)){
+                if(entry.feature.equals("taobao.cold_splash"))name="淘宝冷启动";
+                else if(entry.feature.equals("taobao.warm_splash"))name="淘宝热启动";
+                else if(entry.feature.equals("tiktok.feed_ads"))name="TikTok 推荐流";
+                else{FeatureRegistry.Feature f=FeatureRegistry.findFeature(entry.feature);if(f!=null)name=f.title;}
+            }
+            copy.addView(text(name,12,COLOR_TEXT,Typeface.NORMAL),topMargin(dp(3)));
+            copy.addView(text(AdRuntimeStats.summary(snap,entry.pkg,entry.feature),12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(3)));
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1f);p.setMarginStart(dp(12));item.addView(copy,p);
+            ToolUi.addEntry(details,item);
+        }
+        if(entries.isEmpty()){
+            TextView empty=text("暂无今日统计记录。",13,COLOR_SUBTEXT,Typeface.NORMAL);
+            empty.setPadding(dp(4),dp(12),dp(4),dp(12));details.addView(empty);
+        }
+        statsDirectory.addView(details,topMargin(dp(6)));
+        statsDirectory.addView(heading("统计存储管理",null,null),topMargin(dp(16)));
+        LinearLayout storage=card();
+        storage.addView(text("仅清理独立广告统计，不影响应用设置。",12,COLOR_SUBTEXT,Typeface.NORMAL));
+        LinearLayout actions=row();Button clean=actionButton("清理旧统计"),clearAll=actionButton("清空全部统计");
+        ToolUi.styleButton(clearAll,true);
+        clean.setOnClickListener(v->confirmClearAdStats(false));clearAll.setOnClickListener(v->confirmClearAdStats(true));
+        addMetricPair(actions,clean,clearAll);storage.addView(actions,topMargin(dp(8)));
+        statsDirectory.addView(storage,topMargin(dp(6)));
     }
 
     private void confirmClearAdStats(boolean all){
@@ -693,7 +738,7 @@ public final class MainActivity extends Activity {
 
         TextView header = text(
                 "运行状态",
-                18,
+                17,
                 COLOR_TEXT,
                 Typeface.BOLD
         );
@@ -701,46 +746,46 @@ public final class MainActivity extends Activity {
 
         configStatus = text(
                 "",
-                14,
+                13,
                 COLOR_SUBTEXT,
                 Typeface.NORMAL
         );
         card.addView(
                 configStatus,
-                topMargin(dp(12))
+                topMargin(dp(6))
         );
 
         enabledSummary = text(
                 "",
-                14,
+                13,
                 COLOR_SUBTEXT,
                 Typeface.NORMAL
         );
         card.addView(
                 enabledSummary,
-                topMargin(dp(8))
+                topMargin(dp(6))
         );
 
         installedSummary = text(
                 "",
-                14,
+                13,
                 COLOR_SUBTEXT,
                 Typeface.NORMAL
         );
         card.addView(
                 installedSummary,
-                topMargin(dp(8))
+                topMargin(dp(6))
         );
 
         injectionSummary = text(
                 "",
-                14,
+                13,
                 COLOR_SUBTEXT,
                 Typeface.NORMAL
         );
         card.addView(
                 injectionSummary,
-                topMargin(dp(8))
+                topMargin(dp(6))
         );
 
         changedSummary = text(
@@ -751,7 +796,7 @@ public final class MainActivity extends Activity {
         );
         card.addView(
                 changedSummary,
-                topMargin(dp(8))
+                topMargin(dp(6))
         );
 
         Button clearInjection =
@@ -793,7 +838,7 @@ public final class MainActivity extends Activity {
 
             card.addView(
                     warning,
-                    topMargin(dp(12))
+                    topMargin(dp(6))
             );
         }
 
