@@ -134,10 +134,15 @@ final class RootNetworkFirewall {
         if(!LOCK.tryLock())return;
         try{
             if(!recordedOwner(c,uid,pkg)||owned(c,uid,pkg))return;
-            // One bounded shell process in the broadcast window. A later UI
-            // refresh revalidates both tables; retain ownership if cleanup fails.
+            // Broadcast cleanup is bounded and best effort. Keep the record for
+            // exact readback and cleanup on the next explicit UI refresh.
             String rule=FirewallPolicy.rule(uid);
-            root("for b in /system/bin/iptables /system/bin/ip6tables; do n=0; while \"$b\" -w 1 -t filter -C OUTPUT "+rule+" 2>/dev/null; do [ \"$n\" -lt 64 ] || exit 1; \"$b\" -w 1 -t filter -D OUTPUT "+rule+" || exit 1; n=$((n+1)); done; done",6);
+            root("failed=0; for f in iptables ip6tables; do "+
+                    "b=/system/bin/$f; [ -x \"$b\" ] || b=/system/xbin/$f; "+
+                    "if [ ! -x \"$b\" ]; then failed=1; continue; fi; "+
+                    "n=0; while \"$b\" -w 1 -t filter -C OUTPUT "+rule+" 2>/dev/null; do "+
+                    "if [ \"$n\" -ge 64 ] || ! \"$b\" -w 1 -t filter -D OUTPUT "+rule+
+                    "; then failed=1; break; fi; n=$((n+1)); done; done; exit $failed",6);
         }catch(Exception ignored){}finally{LOCK.unlock();}
     }
 }
