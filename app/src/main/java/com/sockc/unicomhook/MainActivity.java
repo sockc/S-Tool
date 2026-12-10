@@ -168,14 +168,14 @@ public final class MainActivity extends Activity {
         FrameLayout host=new FrameLayout(this);root.addView(host,new LinearLayout.LayoutParams(-1,0,1f));
         pages[0]=buildHomePage();pages[1]=buildAppsPage();pages[2]=buildStatsPage();pages[3]=buildSettingsPage();
         for(View page:pages){host.addView(page,new FrameLayout.LayoutParams(-1,-1));page.setVisibility(View.GONE);}
-        LinearLayout nav=row();nav.setPadding(dp(8),dp(6),dp(8),dp(6));nav.setBackground(rounded(Color.WHITE,18));nav.setElevation(dp(4));
+        LinearLayout nav=row();nav.setPadding(dp(8),dp(4),dp(8),dp(4));nav.setBackground(ToolUi.navigationSurface(this));nav.setElevation(dp(2));
         String[] labels={"首页","应用","统计","设置"};
         for(int i=0;i<4;i++){
-            final int index=i;LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER);cell.setPadding(dp(2),dp(5),dp(2),dp(5));
-            ImageView icon=new ImageView(this);icon.setImageDrawable(new HomeGlyph(navGlyphs[i],COLOR_SUBTEXT));cell.addView(icon,new LinearLayout.LayoutParams(dp(23),dp(23)));
-            TextView label=text(labels[i],12,COLOR_SUBTEXT,Typeface.BOLD);label.setGravity(Gravity.CENTER);cell.addView(label,topMargin(dp(3)));
+            final int index=i;LinearLayout cell=vertical();cell.setGravity(Gravity.CENTER);cell.setPadding(dp(2),dp(5),dp(2),dp(5));cell.setMinimumHeight(dp(48));
+            ImageView icon=new ImageView(this);icon.setImageDrawable(new HomeGlyph(navGlyphs[i],COLOR_SUBTEXT));icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);cell.addView(icon,new LinearLayout.LayoutParams(dp(22),dp(22)));
+            TextView label=text(labels[i],11,COLOR_SUBTEXT,Typeface.NORMAL);label.setGravity(Gravity.CENTER);label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);cell.addView(label,topMargin(dp(2)));
             cell.setContentDescription(labels[i]);cell.setFocusable(true);cell.setOnClickListener(v->showPage(index));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(56),1f);lp.setMargins(dp(3),0,dp(3),0);nav.addView(cell,lp);navLabels[i]=label;navIcons[i]=icon;navItems[i]=cell;
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.setMargins(dp(3),0,dp(3),0);nav.addView(cell,lp);navLabels[i]=label;navIcons[i]=icon;navItems[i]=cell;
         }
         root.addView(nav,new LinearLayout.LayoutParams(-1,-2));return root;
     }
@@ -186,17 +186,21 @@ public final class MainActivity extends Activity {
             if(imm!=null)imm.hideSoftInputFromWindow(appSearch.getWindowToken(),0);appSearch.clearFocus();
         }
         currentPage=index;
-        for(int i=0;i<4;i++){boolean on=i==index;pages[i].setVisibility(on?View.VISIBLE:View.GONE);navLabels[i].setTextColor(on?COLOR_ACCENT:COLOR_SUBTEXT);navIcons[i].setImageDrawable(new HomeGlyph(navGlyphs[i],on?COLOR_ACCENT:COLOR_SUBTEXT));navItems[i].setBackground(rounded(on?0xffe5efff:Color.TRANSPARENT,15));navItems[i].setSelected(on);}
+        for(int i=0;i<4;i++){boolean on=i==index;pages[i].setVisibility(on?View.VISIBLE:View.GONE);ToolUi.navSelection(this,navItems[i],navIcons[i],navLabels[i],navGlyphs[i],on);}
         if(uiBuilt)refreshSummary();
     }
     private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private GradientDrawable gradient(int start,int end,int radius){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{start,end});d.setCornerRadius(dp(radius));return d;}
     private ScrollView pageScroll(){ScrollView s=new ScrollView(this);s.setFillViewport(true);s.setClipToPadding(false);s.setVerticalScrollBarEnabled(false);return s;}
-    private LinearLayout pageBody(ScrollView s){LinearLayout b=vertical();b.setPadding(dp(16),dp(14),dp(16),dp(20));s.addView(b,new ScrollView.LayoutParams(-1,-2));return b;}
+    private LinearLayout pageBody(ScrollView s){LinearLayout b=vertical();b.setPadding(dp(ToolUi.PAGE_PADDING),dp(12),dp(ToolUi.PAGE_PADDING),dp(18));s.addView(b,new ScrollView.LayoutParams(-1,-2));return b;}
     private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
     private void weight(LinearLayout r,View v){r.addView(v,new LinearLayout.LayoutParams(0,-2,1f));}
-    private TextView smallAction(String title,Runnable action){TextView t=text(title,13,COLOR_ACCENT,Typeface.BOLD);t.setGravity(Gravity.CENTER);t.setPadding(dp(10),dp(8),dp(10),dp(8));t.setBackground(rounded(0xffe7f0ff,12));t.setOnClickListener(v->action.run());t.setFocusable(true);return t;}
-    private View heading(String title,String right,Runnable click){LinearLayout r=row();View accent=new View(this);accent.setBackground(gradient(0xff16c6eb,COLOR_ACCENT,4));r.addView(accent,new LinearLayout.LayoutParams(dp(4),dp(19)));TextView t=text(title,19,COLOR_TEXT,Typeface.BOLD);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.leftMargin=dp(8);r.addView(t,lp);if(right!=null)r.addView(smallAction(right,click));return r;}
+    private TextView smallAction(String title,Runnable action){TextView t=text(title,13,COLOR_ACCENT,Typeface.BOLD);t.setGravity(Gravity.CENTER);t.setPadding(dp(10),dp(8),dp(10),dp(8));t.setBackground(ToolUi.ripple(this,ToolUi.TINT,12));t.setMinHeight(dp(44));t.setOnClickListener(v->action.run());t.setFocusable(true);return t;}
+    private View heading(String title,String right,Runnable click){
+        LinearLayout r=ToolUi.heading(this,title);
+        if(right!=null)r.addView(smallAction(right,click));
+        return r;
+    }
     private ImageView iconAction(String glyph,String description,Runnable run){ImageView v=new ImageView(this);v.setImageDrawable(new HomeGlyph(glyph,COLOR_TEXT));v.setPadding(dp(10),dp(10),dp(10),dp(10));v.setBackground(rounded(Color.WHITE,13));v.setContentDescription(description);v.setFocusable(true);v.setLayoutParams(new LinearLayout.LayoutParams(dp(42),dp(42)));v.setOnClickListener(w->run.run());return v;}
     private View header(){
         LinearLayout h=row();ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_launcher);h.addView(logo,new LinearLayout.LayoutParams(dp(48),dp(48)));
@@ -230,7 +234,7 @@ public final class MainActivity extends Activity {
     private View buildAppsPage(){
         appsScroll=pageScroll();LinearLayout body=pageBody(appsScroll);body.setFocusableInTouchMode(true);
         body.addView(text("应用管理",26,COLOR_TEXT,Typeface.BOLD));body.addView(text("已启用应用自动置顶 · 逐 App 管理",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
-        appSearch=new EditText(this);appSearch.setSingleLine(true);appSearch.setTextSize(14);appSearch.setHint("搜索应用名称或包名");appSearch.setBackground(rounded(Color.WHITE,14));appSearch.setPadding(dp(15),dp(12),dp(15),dp(12));body.addView(appSearch,topMargin(dp(12)));
+        appSearch=new EditText(this);appSearch.setSingleLine(true);appSearch.setHint("搜索应用名称或包名");ToolUi.styleInput(appSearch);body.addView(appSearch,topMargin(dp(12)));
         appSearch.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){appPageLimit=60;uiHandler.removeCallbacks(searchRefresh);uiHandler.postDelayed(searchRefresh,150);}public void afterTextChanged(Editable e){}});
         showSystemApps=new CheckBox(this);showSystemApps.setText("显示未启用的系统应用");showSystemApps.setTextSize(12);showSystemApps.setTextColor(COLOR_SUBTEXT);showSystemApps.setOnCheckedChangeListener((v,c)->{appPageLimit=60;renderApps();});body.addView(showSystemApps);
         LinearLayout filters=row();String[] filterNames={"全部","已启用","未启用","已断网"};
@@ -247,30 +251,30 @@ public final class MainActivity extends Activity {
         ScrollView s=pageScroll();LinearLayout body=pageBody(s);
         body.addView(text("设置",26,COLOR_TEXT,Typeface.BOLD));
         body.addView(text("S-Tool "+getVersion(getPackageName()),13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
-        body.addView(heading("通用保护与功能",null,null),topMargin(dp(18)));
-        LinearLayout tools=ToolUi.card(this);
+        body.addView(heading("通用保护与功能",null,null),topMargin(dp(16)));
+        LinearLayout tools=ToolUi.group(this);
         for(String cap:FeatureRegistry.universalCapabilities())
             if(cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+".")&&!FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(cap)&&!FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS.equals(cap))
-                tools.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
-        body.addView(tools,topMargin(dp(8)));
-        body.addView(heading("激励广告与诊断",null,null),topMargin(dp(18)));
-        LinearLayout reward=ToolUi.card(this);
+                ToolUi.addEntry(tools,buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
+        body.addView(tools,topMargin(dp(6)));
+        body.addView(heading("激励广告与诊断",null,null),topMargin(dp(16)));
+        LinearLayout reward=ToolUi.group(this);
         for(String cap:new String[]{FeatureRegistry.UNIVERSAL_REWARDED_CLOSE,FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS})
-            reward.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
-        body.addView(reward,topMargin(dp(8)));
-        body.addView(heading("隐私保护",null,null),topMargin(dp(18)));
-        LinearLayout privacy=ToolUi.card(this);
+            ToolUi.addEntry(reward,buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
+        body.addView(reward,topMargin(dp(6)));
+        body.addView(heading("隐私保护",null,null),topMargin(dp(16)));
+        LinearLayout privacy=ToolUi.group(this);
         for(String cap:FeatureRegistry.universalCapabilities())if(!cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+"."))
-            privacy.addView(buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
-        privacy.addView(linkRow("shield","应用断网","独立 Root 防火墙",()->openNetworkFirewall()));
-        body.addView(privacy,topMargin(dp(8)));
-        body.addView(heading("配置备份与恢复",null,null),topMargin(dp(18)));
-        LinearLayout backup=ToolUi.card(this);
-        backup.addView(linkRow("export","导出功能配置","本地备份功能开关与逐 APP 选择",()->chooseConfigBackup(true)));
-        backup.addView(linkRow("import","导入功能配置","校验文件并预览变更后合并",()->chooseConfigBackup(false)));
-        body.addView(backup,topMargin(dp(8)));
-        body.addView(heading("批量配置",null,null),topMargin(dp(18)));
-        body.addView(buildQuickActions(),topMargin(dp(8)));
+            ToolUi.addEntry(privacy,buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
+        ToolUi.addEntry(privacy,linkRow("shield","应用断网","独立 Root 防火墙",()->openNetworkFirewall()));
+        body.addView(privacy,topMargin(dp(6)));
+        body.addView(heading("配置备份与恢复",null,null),topMargin(dp(16)));
+        LinearLayout backup=ToolUi.group(this);
+        ToolUi.addEntry(backup,linkRow("export","导出功能配置","本地备份功能开关与逐 APP 选择",()->chooseConfigBackup(true)));
+        ToolUi.addEntry(backup,linkRow("import","导入功能配置","校验文件并预览变更后合并",()->chooseConfigBackup(false)));
+        body.addView(backup,topMargin(dp(6)));
+        body.addView(heading("批量配置",null,null),topMargin(dp(16)));
+        body.addView(buildQuickActions(),topMargin(dp(6)));
         body.addView(text("修改配置后，请彻底结束目标 App 进程再打开；取消配置不会擅自移除 LSPosed 作用域。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(12)));
         return s;
     }
@@ -404,7 +408,7 @@ public final class MainActivity extends Activity {
     private static final java.util.concurrent.ExecutorService FIREWALL_LIST_WORK=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final TextView[] appFilters=new TextView[4];
     private void updateAppFilters(){
-        for(int i=0;i<4;i++)if(appFilters[i]!=null){appFilters[i].setBackground(rounded(i==appFilter?COLOR_ACCENT:0xffe7f0ff,12));appFilters[i].setTextColor(i==appFilter?Color.WHITE:COLOR_ACCENT);}
+        for(int i=0;i<4;i++)if(appFilters[i]!=null){appFilters[i].setBackground(ToolUi.ripple(this,i==appFilter?COLOR_ACCENT:ToolUi.TINT,12));appFilters[i].setTextColor(i==appFilter?Color.WHITE:COLOR_ACCENT);}
         if(firewallListAction!=null){firewallListAction.setVisibility(appFilter==3?View.VISIBLE:View.GONE);firewallListAction.setEnabled(!firewallChecking);firewallListAction.setText(firewallChecking?"正在核对规则…":"核对断网规则");}
     }
     private void checkFirewallList(){
@@ -768,6 +772,7 @@ public final class MainActivity extends Activity {
                 actionButton("全部关闭");
         Button reset =
                 actionButton("恢复默认");
+        ToolUi.styleButton(reset,true);
 
         enableAll.setEnabled(
                 crossProcessAvailable
@@ -2265,19 +2270,10 @@ public final class MainActivity extends Activity {
         return view;
     }
 
-    private Button actionButton(
-            String value
-    ) {
-        Button button =
-                new Button(this);
-
+    private Button actionButton(String value) {
+        Button button=new Button(this);
         button.setText(value);
-        button.setTextSize(13);
-        button.setAllCaps(false);
-        button.setTextColor(
-                COLOR_ACCENT
-        );
-
+        ToolUi.styleButton(button,false);
         return button;
     }
 
