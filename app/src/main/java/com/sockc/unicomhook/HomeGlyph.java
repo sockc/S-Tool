@@ -21,6 +21,13 @@ final class HomeGlyph extends Drawable {
             case "bell":line(c,3,3,21,21);line(c,6,9,6,15,4,18,20,18,18,15,18,9);c.drawArc(6,3,18,15,200,150,false,p);line(c,10,21,14,21);break;
             case "video":c.drawRoundRect(3,4,21,20,3,3,p);line(c,10,8,16,12,10,16,10,8);break;
             case "location":c.drawCircle(12,9,3,p);c.drawArc(5,2,19,16,135,270,false,p);line(c,6,14,12,22,18,14);break;
+            case "clipboard":c.drawRoundRect(5,5,19,22,2,2,p);c.drawRoundRect(8,2,16,7,2,2,p);line(c,9,12,15,12);line(c,9,16,15,16);break;
+            case "device":c.drawRoundRect(6,2,18,22,3,3,p);line(c,10,18,14,18);c.drawCircle(12,10,2.5f,p);break;
+            case "folder":line(c,3,7,3,4,10,4,12,7,21,7,21,20,3,20,3,7);line(c,3,10,21,10);break;
+            case "camera":line(c,3,7,8,7,10,4,14,4,16,7,21,7,21,20,3,20,3,7);c.drawCircle(12,13,4,p);break;
+            case "export":line(c,4,13,4,21,20,21,20,13);line(c,12,3,12,16);line(c,7,8,12,3,17,8);break;
+            case "import":line(c,4,13,4,21,20,21,20,13);line(c,12,3,12,16);line(c,7,11,12,16,17,11);break;
+            case "web":c.drawRoundRect(3,4,21,20,2,2,p);line(c,3,9,21,9);c.drawCircle(12,14,3,p);break;
             default:c.drawCircle(12,12,8,p);
         }c.restore();
     }
