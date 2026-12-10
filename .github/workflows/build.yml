@@ -184,9 +184,9 @@ jobs:
             local digests
             LC_ALL=C "$signer" verify --verbose --print-certs "$input" > "$report"
             if ! digests=$(awk '
-              tolower($0) ~ /^[[:space:]]*signer #[0-9]+ certificate sha-256 digest[[:space:]]*:/ {
+              tolower($0) ~ /^[[:space:]]*(signer #[0-9]+|v[1-4](\.[0-9]+)? signer( #[0-9]+)?):?[[:space:]]+certificate sha-256 digest[[:space:]]*:/ {
                 value=$0
-                sub(/^[^:]*:/,"",value)
+                sub(/^.*[Dd][Ii][Gg][Ee][Ss][Tt][[:space:]]*:/,"",value)
                 gsub(/[:[:space:]]/,"",value)
                 value=tolower(value)
                 if (length(value)!=64 || value !~ /^[0-9a-f]+$/) { invalid=1; next }
@@ -194,7 +194,7 @@ jobs:
                 count++
               }
               END { if (invalid || !count) exit 1 }
-            ' "$report" | LC_ALL=C sort); then
+            ' "$report" | LC_ALL=C sort -u); then
               echo "::error::Cannot parse verified signer SHA-256 for $label" >&2
               grep -iE 'signer|certificate.*digest' "$report" >&2 || true
               return 1
