@@ -123,6 +123,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/HookDispatchPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/RootCommandRunner.java'),
+            file('src/main/java/com/sockc/unicomhook/FirewallUiPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -314,3 +315,11 @@ def rootCommandVerify = tasks.register('verifyRootCommandRunner', JavaExec) {
     mainClass.set('com.sockc.unicomhook.RootCommandRunnerTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn rootCommandVerify }
+
+// Firewall UI state and operation guards, tested without Android.
+def firewallUiVerify = tasks.register('verifyFirewallUiPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.FirewallUiPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn firewallUiVerify }
