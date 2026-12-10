@@ -5,9 +5,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** Root is requested only by the module UI, never in a target app or exported provider. */
@@ -53,23 +51,7 @@ final class RootNetworkFirewall {
         catch(Exception e){return false;}
     }
     static String root(String command,int seconds)throws Exception{
-        Process process=new ProcessBuilder("su","-c","[ \"$(id -u)\" = 0 ] || exit 77; "+command).redirectErrorStream(true).start();
-        ByteArrayOutputStream out=new ByteArrayOutputStream();
-        final boolean[] overflow={false}, readFailed={false};
-        Thread reader=new Thread(()->{
-            try(InputStream in=process.getInputStream()){
-                byte[] buffer=new byte[4096];int n;
-                while((n=in.read(buffer))!=-1){if(out.size()+n<=1024*1024)out.write(buffer,0,n);else overflow[0]=true;}
-            }catch(IOException ignored){readFailed[0]=true;}
-        },"S-Tool-firewall-output");reader.setDaemon(true);reader.start();
-        try{
-            if(!process.waitFor(seconds,TimeUnit.SECONDS)){process.destroyForcibly();throw new IOException("Root command timed out");}
-            reader.join(1000);
-            if(reader.isAlive()||overflow[0]||readFailed[0])throw new IOException("incomplete rule listing");
-            String result=new String(out.toByteArray(),StandardCharsets.UTF_8).trim();
-            if(process.exitValue()!=0)throw new IOException("Root/firewall error "+process.exitValue()+": "+result.substring(0,Math.min(result.length(),300)));
-            return result;
-        }finally{if(process.isAlive())process.destroyForcibly();}
+        return RootCommandRunner.run(command,seconds);
     }
     static FirewallPolicy.Snapshot refresh(Context c)throws Exception{
         LOCK.lock();
