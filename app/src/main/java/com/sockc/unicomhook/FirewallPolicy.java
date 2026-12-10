@@ -23,6 +23,9 @@ final class FirewallPolicy {
         final Map<Integer,Integer> counts=new TreeMap<>();
         final Set<Integer> top=new HashSet<>();
         final Map<Integer,List<String>> specs=new TreeMap<>();
+        final List<String> ordered=new ArrayList<>();
+        final List<Integer> owners=new ArrayList<>();
+        String policy;
         int count(int uid){return counts.getOrDefault(uid,0);}
     }
     static Family parse(String listing) throws IOException {
@@ -30,7 +33,7 @@ final class FirewallPolicy {
         Family f=new Family();boolean policy=false,other=false;
         for(String raw:listing.split("\\r?\\n")){
             String s=raw.trim().replaceAll("[ \\t]+"," ");if(s.isEmpty())continue;
-            if(s.matches("-P OUTPUT (ACCEPT|DROP)")){if(policy)throw new IOException("duplicate OUTPUT policy");policy=true;continue;}
+            if(s.matches("-P OUTPUT (ACCEPT|DROP)")){if(policy)throw new IOException("duplicate OUTPUT policy");policy=true;f.policy=s;continue;}
             if(!s.startsWith("-A OUTPUT "))throw new IOException("unexpected OUTPUT listing");
             Matcher m=OWN.matcher(s);
             if(m.matches()){
@@ -38,11 +41,13 @@ final class FirewallPolicy {
                 try{uid=Integer.parseInt(m.group(1));if(m.group(2)!=null&&Integer.parseInt(m.group(2))!=uid)throw new IOException("UID range");}
                 catch(NumberFormatException e){throw new IOException("invalid UID",e);}
                 if(!safeUid(uid))throw new IOException("unsafe managed UID");
+                f.ordered.add(s);f.owners.add(uid);
                 f.counts.put(uid,f.count(uid)+1);if(!other)f.top.add(uid);
                 // Only fully validated OWN tokens enter shell commands.
                 f.specs.computeIfAbsent(uid,k->new ArrayList<>()).add(s.substring("-A OUTPUT ".length()));
             }else{
                 if(s.contains(TAG))throw new IOException("unrecognized managed rule; manual inspection required");
+                f.ordered.add(s);f.owners.add(-1);
                 other=true;
             }
         }
@@ -96,6 +101,31 @@ final class FirewallPolicy {
         for(int i=count;i>target;i--)b.run(family,"-D OUTPUT "+current.specs.get(uid).get(i-1));
         for(int i=count;i<target;i++)b.run(family,"-I OUTPUT 1 "+rule(uid));
     }
+    private static List<String> withoutUid(Family f,int uid){
+        List<String> result=new ArrayList<>();
+        for(int i=0;i<f.ordered.size();i++)if(f.owners.get(i)!=uid)result.add(f.ordered.get(i));
+        return result;
+    }
+    private static boolean restoreFamily(Backend b,String family,int uid,Family old)throws Exception{
+        Family now=read(b,family);
+        if(Objects.equals(now.policy,old.policy)&&now.ordered.equals(old.ordered))return true;
+        // Never replay another tool's rules. If the surrounding chain changed,
+        // do not guess positions; remove a newly introduced block if possible.
+        if(!Objects.equals(now.policy,old.policy)||!withoutUid(now,uid).equals(withoutUid(old,uid))){
+            if(old.count(uid)==0)changeFamily(b,family,uid,now,0);
+            return false;
+        }
+        if(old.count(uid)>64||now.count(uid)>64)return false;
+        changeFamily(b,family,uid,now,0);
+        Family cleared=read(b,family);
+        if(!Objects.equals(cleared.policy,old.policy)||!cleared.ordered.equals(withoutUid(old,uid)))return false;
+        for(int i=0;i<old.ordered.size();i++)if(old.owners.get(i)==uid){
+            // Only previously validated owned rule specifications are inserted.
+            b.run(family,"-I OUTPUT "+(i+1)+" "+old.ordered.get(i).substring("-A OUTPUT ".length()));
+        }
+        Family verified=read(b,family);
+        return Objects.equals(verified.policy,old.policy)&&verified.ordered.equals(old.ordered);
+    }
     static Snapshot change(Backend b,int uid,boolean block)throws Exception{
         if(!safeUid(uid))throw new IllegalArgumentException("unsafe UID");
         Snapshot before=read(b);
@@ -126,16 +156,13 @@ final class FirewallPolicy {
                 throw new IOException("verification failed");
             return after;
         }catch(Exception error){
-            // Failed enable must not leave a newly blocked address family. Restore
-            // the previous managed rule counts only, never the surrounding firewall.
             boolean rollback=true;
+            IOException failure=new IOException("断网失败；请重新核验规则",error);
             for(int i=0;i<FAMILIES.length;i++)try{
-                Family now=read(b,FAMILIES[i]),old=i==0?before.v4:before.v6;
-                changeFamily(b,FAMILIES[i],uid,now,old.count(uid));
-                Family verified=read(b,FAMILIES[i]);
-                if(verified.count(uid)!=old.count(uid)||verified.top.contains(uid)!=old.top.contains(uid))rollback=false;
-            }catch(Exception e){rollback=false;}
-            throw new IOException(rollback?"operation failed; managed rule counts restored":"operation failed; partial rules possible; use recovery",error);
+                if(!restoreFamily(b,FAMILIES[i],uid,i==0?before.v4:before.v6))rollback=false;
+            }catch(Exception e){rollback=false;failure.addSuppressed(e);}
+            IOException result=new IOException(rollback?"断网失败；原规则及顺序已核验恢复":"断网失败；回滚未完整核验，请使用全部恢复",failure);
+            throw result;
         }
     }
     static void clear(Backend b)throws Exception{
