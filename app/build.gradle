@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1700
-        versionName "1.7.0"
+        versionCode 1701
+        versionName "1.7.1"
     }
 
     buildTypes {
@@ -122,6 +122,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/AdVisibilityLease.java'),
             file('src/main/java/com/sockc/unicomhook/HookDispatchPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/RootCommandRunner.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -305,3 +306,11 @@ def hookDispatchStabilityVerify = tasks.register('verifyHookDispatchStability', 
     mainClass.set('com.sockc.unicomhook.HookDispatchStabilityTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn hookDispatchStabilityVerify }
+
+// Root launch policy regression (no Android device or privileged commands needed).
+def rootCommandVerify = tasks.register('verifyRootCommandRunner', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.RootCommandRunnerTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn rootCommandVerify }
