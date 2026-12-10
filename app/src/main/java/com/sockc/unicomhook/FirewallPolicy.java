@@ -97,22 +97,33 @@ final class FirewallPolicy {
         Snapshot before=read(b);
         if(block&&before.blocked(uid)&&before.v4.count(uid)==1&&before.v6.count(uid)==1)return before;
         if(!block&&!before.any(uid))return before;
+        if(!block){
+            List<Exception> failures=new ArrayList<>();
+            for(int i=0;i<FAMILIES.length;i++)try{
+                changeFamily(b,FAMILIES[i],uid,i==0?before.v4:before.v6,0);
+            }catch(Exception e){failures.add(new IOException((i==0?"IPv4":"IPv6")+"："+describe(e),e));}
+            Diagnosis after=diagnose(b);
+            if(failures.isEmpty()&&after.complete()&&!after.requireComplete().any(uid))return after.requireComplete();
+            List<String> messages=new ArrayList<>();
+            for(Exception e:failures)messages.add(describe(e));
+            IOException error=new IOException("恢复联网未完成；已移除规则不会重新添加："+after.summary()+"；"+String.join("；",messages));
+            for(Exception e:failures)error.addSuppressed(e);
+            throw error;
+        }
         try{
             // Reinsert existing entries so our rules precede other OUTPUT rules.
             for(int i=0;i<FAMILIES.length;i++){
                 Family f=i==0?before.v4:before.v6;
                 changeFamily(b,FAMILIES[i],uid,f,0);
-                if(block)b.run(FAMILIES[i],"-I OUTPUT 1 "+rule(uid));
+                b.run(FAMILIES[i],"-I OUTPUT 1 "+rule(uid));
             }
             Snapshot after=read(b);
-            if(block?(!after.blocked(uid)||after.v4.count(uid)!=1||after.v6.count(uid)!=1):after.any(uid))
+            if(!after.blocked(uid)||after.v4.count(uid)!=1||after.v6.count(uid)!=1)
                 throw new IOException("verification failed");
             return after;
         }catch(Exception error){
             // Failed enable must not leave a newly blocked address family. Restore
             // the previous managed rule counts only, never the surrounding firewall.
-            // A failed unblock must never re-add a rule already removed.
-            if(!block)throw new IOException("恢复联网未完成；已移除的规则不会重新添加，请尝试总恢复",error);
             boolean rollback=true;
             for(int i=0;i<FAMILIES.length;i++)try{
                 Family now=read(b,FAMILIES[i]),old=i==0?before.v4:before.v6;
