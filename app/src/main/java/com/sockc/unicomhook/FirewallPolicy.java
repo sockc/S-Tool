@@ -66,12 +66,16 @@ final class FirewallPolicy {
         boolean complete(){return v4!=null&&v6!=null;}
         Snapshot requireComplete()throws IOException{
             if(complete())return new Snapshot(v4,v6);
-            IOException error=new IOException("防火墙核验未完成："+summary());
+            IOException error=new InspectionFailure(this);
             if(error4!=null)error.addSuppressed(error4);
             if(error6!=null)error.addSuppressed(error6);
             throw error;
         }
         String summary(){return "IPv4："+(v4!=null?"已核验":describe(error4))+"；IPv6："+(v6!=null?"已核验":describe(error6));}
+    }
+    static final class InspectionFailure extends IOException {
+        final Diagnosis diagnosis;
+        InspectionFailure(Diagnosis d){super("防火墙核验未完成："+d.summary());diagnosis=d;}
     }
     private static String describe(Exception e){
         if(e==null)return "未知";
