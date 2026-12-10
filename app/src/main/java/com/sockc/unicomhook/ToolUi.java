@@ -10,6 +10,8 @@ import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -47,6 +49,59 @@ final class ToolUi {
     static LinearLayout card(Context c){
         LinearLayout v=column(c);v.setPadding(dp(c,12),dp(c,12),dp(c,12),dp(c,12));
         v.setBackground(surface(c));return v;
+    }
+    static LinearLayout group(Context c){
+        LinearLayout v=column(c);
+        v.setPadding(dp(c,10),dp(c,3),dp(c,10),dp(c,3));
+        v.setBackground(surface(c));return v;
+    }
+    static void addEntry(LinearLayout group,View entry){
+        Context c=group.getContext();
+        if(group.getChildCount()>0){
+            View divider=new View(c);divider.setBackgroundColor(OUTLINE);
+            divider.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(c,1));
+            p.setMarginStart(dp(c,52));p.setMarginEnd(dp(c,4));group.addView(divider,p);
+        }
+        group.addView(entry,new LinearLayout.LayoutParams(-1,-2));
+    }
+    static LinearLayout heading(Context c,String title){
+        LinearLayout r=new LinearLayout(c);r.setGravity(Gravity.CENTER_VERTICAL);
+        View marker=new View(c);marker.setBackground(rounded(c,ACCENT,2));
+        marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        r.addView(marker,new LinearLayout.LayoutParams(dp(c,3),dp(c,16)));
+        TextView t=text(c,title,17,TEXT,Typeface.BOLD);
+        if(android.os.Build.VERSION.SDK_INT>=28)t.setAccessibilityHeading(true);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);
+        p.setMarginStart(dp(c,9));r.addView(t,p);
+        return r;
+    }
+    static GradientDrawable navigationSurface(Context c){
+        GradientDrawable d=rounded(c,SURFACE,0);
+        d.setCornerRadii(new float[]{dp(c,16),dp(c,16),dp(c,16),dp(c,16),0,0,0,0});
+        d.setStroke(dp(c,1),OUTLINE);return d;
+    }
+    static void navSelection(Context c,LinearLayout item,ImageView icon,TextView label,String glyph,boolean selected){
+        int color=selected?ACCENT:MUTED;
+        label.setTextColor(color);
+        label.setTypeface(Typeface.DEFAULT,selected?Typeface.BOLD:Typeface.NORMAL);
+        icon.setImageDrawable(new HomeGlyph(glyph,color));
+        item.setBackground(ripple(c,selected?SELECTED:Color.TRANSPARENT,12));
+        item.setSelected(selected);
+    }
+    static void styleInput(EditText input){
+        Context c=input.getContext();input.setBackground(surface(c));
+        input.setTextColor(TEXT);input.setHintTextColor(MUTED);input.setTextSize(14);
+        input.setMinHeight(dp(c,48));input.setPadding(dp(c,12),dp(c,9),dp(c,12),dp(c,9));
+    }
+    static void styleButton(Button button,boolean danger){
+        Context c=button.getContext();int color=danger?DANGER:ACCENT;
+        button.setAllCaps(false);button.setTextSize(13);
+        button.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
+                new int[]{MUTED,color}));
+        button.setBackground(ripple(c,danger?0xfffff1ef:TINT,11));
+        button.setMinHeight(dp(c,48));button.setMinimumHeight(dp(c,48));
+        button.setPadding(dp(c,8),dp(c,6),dp(c,8),dp(c,6));
     }
     static final class Entry {
         final LinearLayout root;
