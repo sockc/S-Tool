@@ -93,6 +93,9 @@ public final class FirewallPolicyTest {
         Fake restore=new Fake();FirewallPolicy.change(restore,UID,true);restore.fail6Delete=true;
         fails(()->FirewallPolicy.change(restore,UID,false),"unblock partly failed");
         check(FirewallPolicy.read(restore).v4.count(UID)==0&&FirewallPolicy.read(restore).v6.count(UID)==1,"unblock never re-adds removed rule");
+        Fake reverse=new Fake();FirewallPolicy.change(reverse,UID,true);reverse.fail4Delete=true;
+        fails(()->FirewallPolicy.change(reverse,UID,false),"IPv4 delete failed");
+        check(FirewallPolicy.read(reverse).v4.count(UID)==1&&FirewallPolicy.read(reverse).v6.count(UID)==0,"IPv6 recovery continues after IPv4 failure");
         Fake perUid=new Fake();FirewallPolicy.change(perUid,UID,true);FirewallPolicy.change(perUid,OTHER,true);perUid.failDeleteUid=UID;
         fails(()->FirewallPolicy.clear(perUid),"one UID failure reported");
         check(!FirewallPolicy.read(perUid).any(OTHER)&&FirewallPolicy.read(perUid).any(UID),"recover other UIDs independently");
