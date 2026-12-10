@@ -77,6 +77,18 @@ public final class FirewallPolicyTest {
         ordered.fail6Insert=true;
         fails(()->FirewallPolicy.change(ordered,UID,true),"rollback existing lower priority rule");
         check(ordered.rules.get("iptables").equals(original),"restore exact rule spec and original position");
+        Fake changed=new Fake();
+        List<String> external=changed.rules.get("iptables");
+        FirewallPolicy.Backend concurrent=(family,args)->{
+            if(family.equals("ip6tables")&&args.startsWith("-I OUTPUT ")){
+                external.add("-A OUTPUT -j new_external_chain");
+                throw new IOException("injected external change");
+            }
+            return changed.run(family,args);
+        };
+        try{FirewallPolicy.change(concurrent,UID,true);throw new AssertionError("expected failure");}
+        catch(IOException e){check(e.getMessage().contains("回滚未完整核验"),"do not claim full rollback with changed surrounding chain");}
+        check(external.equals(Arrays.asList(FOREIGN,"-A OUTPUT -j new_external_chain")),"remove new owned block without touching changed foreign chain");
         Fake unsupported=new Fake();unsupported.fail6Read=true;
         fails(()->FirewallPolicy.change(unsupported,UID,true),"missing ipv6");
         check(unsupported.writes==0,"preflight before writes");
