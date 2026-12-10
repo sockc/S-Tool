@@ -52,7 +52,7 @@ public final class AppConfigActivity extends Activity {
         ScopeServiceBridge.refreshScope();render();
         // Read rules on return only when this app already has known ownership,
         // or the user has previously requested a network inspection.
-        if(!busy&&(network!=null||RootNetworkFirewall.owned(this,app.uid,pkg)))checkNetwork();
+        if(!busy&&(network!=null||networkError!=null||RootNetworkFirewall.recordedOwner(this,app.uid,pkg)))checkNetwork();
     }
     @Override protected void onPause(){
         if(prefs!=null)prefs.unregisterOnSharedPreferenceChangeListener(prefListener);
@@ -228,11 +228,19 @@ public final class AppConfigActivity extends Activity {
         restart.setEnabled(!busy&&RootNetworkFirewall.eligible(this,app)&&getPackageManager().getLaunchIntentForPackage(pkg)!=null);
     }
     private void checkNetwork(){runNetwork(()->RootNetworkFirewall.inspect(),false);}
+    private FirewallUiPolicy.AppState currentNetworkState(){
+        return new FirewallUiPolicy.ViewState(network,null).app(app.uid,
+                RootNetworkFirewall.eligible(this,app),RootNetworkFirewall.owned(this,app.uid,pkg));
+    }
     private void changeNetwork(){
-        if(network==null||busy)return;boolean any=network.any(app.uid);
-        if(!RootNetworkFirewall.eligible(this,app)||any&&!RootNetworkFirewall.owned(this,app.uid,pkg))return;
-        if(any)runNetwork(()->RootNetworkFirewall.setForApp(getApplicationContext(),pkg,app.uid,false),false);
-        else new AlertDialog.Builder(this).setTitle("禁止此 APP 联网？").setMessage("将拒绝本应用 UID 的 IPv4 / IPv6 出站 IP 流量。可能影响消息、同步和登录。").setNegativeButton("取消",null).setPositiveButton("断网",(d,w)->runNetwork(()->RootNetworkFirewall.setForApp(getApplicationContext(),pkg,app.uid,true),false)).show();
+        FirewallUiPolicy.AppState state=currentNetworkState();
+        if(!new FirewallUiPolicy.ViewState(network,null).canChange(state,busy))return;
+        if(state==FirewallUiPolicy.AppState.BLOCKED||state==FirewallUiPolicy.AppState.PARTIAL)
+            runNetwork(()->RootNetworkFirewall.setForApp(getApplicationContext(),pkg,app.uid,false),false);
+        else new AlertDialog.Builder(this).setTitle("禁止此 APP 联网？").setMessage("将拒绝本应用 UID 的 IPv4 / IPv6 出站 IP 流量。可能影响消息、同步和登录。").setNegativeButton("取消",null).setPositiveButton("断网",(d,w)->{
+            if(!busy&&currentNetworkState()==FirewallUiPolicy.AppState.NO_RULE)
+                runNetwork(()->RootNetworkFirewall.setForApp(getApplicationContext(),pkg,app.uid,true),false);
+        }).show();
     }
     interface NetworkTask{FirewallPolicy.Snapshot call()throws Exception;}
     private void runNetwork(NetworkTask task,boolean launching){
@@ -246,10 +254,25 @@ public final class AppConfigActivity extends Activity {
         });
     }
     private void updateNetwork(){
-        if(networkStatus==null)return;boolean eligible=RootNetworkFirewall.eligible(this,app),any=network!=null&&network.any(app.uid),own=RootNetworkFirewall.owned(this,app.uid,pkg);
-        String label=busy?"正在执行 Root 操作…":!eligible?"受保护应用：不允许修改网络规则":networkError!=null?"核对失败："+networkError:network==null?"规则尚未核对（点核对规则）":any&&!own?"规则归属不明，请使用防火墙总恢复":network.blocked(app.uid)?"IPv4 / IPv6 规则已确认":any?"部分规则或优先级异常":"未设置 S-Tool 断网规则";
-        networkStatus.setText(label);networkStatus.setTextColor(any||networkError!=null?WARN:GRAY);
-        networkCheck.setEnabled(!busy&&eligible);networkAction.setText(any?"恢复联网":"断网");networkAction.setEnabled(!busy&&eligible&&network!=null&&(!any||own));
+        if(networkStatus==null)return;
+        FirewallUiPolicy.AppState state=currentNetworkState();
+        boolean enabled=new FirewallUiPolicy.ViewState(network,null).canChange(state,busy);
+        boolean restore=state==FirewallUiPolicy.AppState.BLOCKED||state==FirewallUiPolicy.AppState.PARTIAL;
+        String label;
+        if(busy)label="正在执行 Root 操作…";
+        else if(networkError!=null)label="核对失败：请重新核对或前往应用断网查看诊断";
+        else switch(state){
+            case BLOCKED:label="IPv4 / IPv6 规则已确认";break;
+            case PARTIAL:label="部分规则、重复规则或优先级异常";break;
+            case UNOWNED:label="规则归属不明，请使用防火墙总恢复";break;
+            case PROTECTED:label="受保护应用：不允许修改网络规则";break;
+            case NO_RULE:label="未设置 S-Tool 断网规则";break;
+            default:label="规则尚未核对（点核对规则）";
+        }
+        networkStatus.setText(label);networkStatus.setTextColor(restore||state==FirewallUiPolicy.AppState.UNOWNED||networkError!=null?WARN:GRAY);
+        networkCheck.setEnabled(!busy&&RootNetworkFirewall.eligible(this,app));
+        networkAction.setText(enabled?(restore?"恢复联网":"断网"):"不可操作");
+        networkAction.setEnabled(enabled);
     }
     private void restartApp(){
         new AlertDialog.Builder(this).setTitle("重启目标 APP？").setMessage("使用 Root 强制停止当前 APP 并重新启动。未保存内容可能丢失。").setNegativeButton("取消",null).setPositiveButton("重启",(d,w)->runNetwork(()->{RootNetworkFirewall.restart(getApplicationContext(),pkg,app.uid);return null;},true)).show();
