@@ -260,17 +260,34 @@ public final class MainActivity extends Activity {
     }
     private View buildAppsPage(){
         appsScroll=pageScroll();LinearLayout body=pageBody(appsScroll);body.setFocusableInTouchMode(true);
-        body.addView(text("应用管理",26,COLOR_TEXT,Typeface.BOLD));body.addView(text("已启用应用自动置顶 · 逐 App 管理",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
-        appSearch=new EditText(this);appSearch.setSingleLine(true);appSearch.setHint("搜索应用名称或包名");ToolUi.styleInput(appSearch);body.addView(appSearch,topMargin(dp(12)));
-        appSearch.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int c){appPageLimit=60;uiHandler.removeCallbacks(searchRefresh);uiHandler.postDelayed(searchRefresh,150);}public void afterTextChanged(Editable e){}});
-        showSystemApps=new CheckBox(this);showSystemApps.setText("显示未启用的系统应用");showSystemApps.setTextSize(12);showSystemApps.setTextColor(COLOR_SUBTEXT);showSystemApps.setOnCheckedChangeListener((v,c)->{appPageLimit=60;renderApps();});body.addView(showSystemApps);
-        LinearLayout filters=row();String[] filterNames={"全部","已启用","未启用","已断网"};
-        for(int i=0;i<filterNames.length;i++){final int which=i;TextView chip=smallAction(filterNames[i],()->{appFilter=which;appPageLimit=60;updateAppFilters();renderApps();});appFilters[i]=chip;weight(filters,chip);}
-        body.addView(filters,topMargin(dp(6)));
-        body.addView(smallAction("批量普通去广告",()->openBatchAds()),topMargin(dp(6)));
+        body.addView(text("应用管理",26,COLOR_TEXT,Typeface.BOLD));
+        body.addView(text("已启用应用自动置顶 · 逐 App 管理",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(4)));
+        appSearch=new EditText(this);appSearch.setSingleLine(true);appSearch.setHint("搜索应用名称或包名");
+        ToolUi.styleInput(appSearch);body.addView(appSearch,topMargin(dp(10)));
+        appSearch.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+            public void onTextChanged(CharSequence s,int st,int before,int c){appPageLimit=60;uiHandler.removeCallbacks(searchRefresh);uiHandler.postDelayed(searchRefresh,150);}
+            public void afterTextChanged(Editable e){}
+        });
+        LinearLayout filters=row();filters.setBackground(ToolUi.surface(this));filters.setPadding(dp(3),dp(3),dp(3),dp(3));
+        String[] filterNames={"全部","已启用","未启用","已断网"};
+        for(int i=0;i<filterNames.length;i++){
+            final int which=i;TextView chip=smallAction(filterNames[i],()->{appFilter=which;appPageLimit=60;updateAppFilters();renderApps();});
+            chip.setPadding(dp(2),dp(6),dp(2),dp(6));chip.setMinHeight(dp(44));appFilters[i]=chip;weight(filters,chip);
+        }
+        body.addView(filters,topMargin(dp(8)));
+        showSystemApps=new CheckBox(this);showSystemApps.setText("显示未启用的系统应用");
+        showSystemApps.setTextSize(12);showSystemApps.setTextColor(COLOR_SUBTEXT);
+        showSystemApps.setButtonTintList(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_checked},{}},new int[]{COLOR_ACCENT,COLOR_SUBTEXT}));
+        showSystemApps.setOnCheckedChangeListener((v,c)->{appPageLimit=60;renderApps();});
+        body.addView(showSystemApps);
+        LinearLayout actions=ToolUi.group(this);
+        ToolUi.addEntry(actions,linkRow("shield","批量普通去广告","统一管理普通广告功能",()->openBatchAds()));
+        body.addView(actions);
         firewallListAction=smallAction("核对断网规则",()->checkFirewallList());
         body.addView(firewallListAction,topMargin(dp(5)));updateAppFilters();
-        appsHeading=text("",13,COLOR_SUBTEXT,Typeface.NORMAL);body.addView(appsHeading);appDirectory=vertical();body.addView(appDirectory,topMargin(dp(6)));
+        appsHeading=text("",12,COLOR_SUBTEXT,Typeface.NORMAL);body.addView(appsHeading,topMargin(dp(10)));
+        appDirectory=vertical();body.addView(appDirectory,topMargin(dp(6)));
         body.requestFocus();return appsScroll;
     }
     private View buildStatsPage(){ScrollView s=pageScroll();LinearLayout b=pageBody(s);b.addView(text("统计与运行状态",26,COLOR_TEXT,Typeface.BOLD));b.addView(text("仅统计已记录的本地事件，不代表全部广告或提示。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));statsDirectory=vertical();b.addView(statsDirectory,topMargin(dp(12)));b.addView(buildStatusCard(),topMargin(dp(13)));return s;}
@@ -450,7 +467,7 @@ public final class MainActivity extends Activity {
     private static final java.util.concurrent.ExecutorService FIREWALL_LIST_WORK=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final TextView[] appFilters=new TextView[4];
     private void updateAppFilters(){
-        for(int i=0;i<4;i++)if(appFilters[i]!=null){appFilters[i].setBackground(ToolUi.ripple(this,i==appFilter?COLOR_ACCENT:ToolUi.TINT,12));appFilters[i].setTextColor(i==appFilter?Color.WHITE:COLOR_ACCENT);}
+        for(int i=0;i<4;i++)if(appFilters[i]!=null)ToolUi.filterSelection(appFilters[i],i==appFilter);
         if(firewallListAction!=null){firewallListAction.setVisibility(appFilter==3?View.VISIBLE:View.GONE);firewallListAction.setEnabled(!firewallChecking);firewallListAction.setText(firewallChecking?"正在核对规则…":"核对断网规则");}
     }
     private void checkFirewallList(){
@@ -477,17 +494,28 @@ public final class MainActivity extends Activity {
         apps.removeIf(a->appFilter==1&&!a.active()||appFilter==2&&a.active()||appFilter==3&&!a.blocked);
         appDirectory.removeAllViews();int enabled=0;for(HomeAppPolicy.App a:apps)if(a.active())enabled++;
         appsHeading.setText("已启用 "+enabled+" · 当前符合 "+apps.size()+" 个应用"+(appFilter==3?(RootNetworkFirewall.cached()==null?"（尚未核对）":"（上次核对）"):""));
-        int n=0;boolean otherHeading=false;
+        int n=0;LinearLayout group=null;Boolean previousActive=null;
         for(HomeAppPolicy.App a:apps){
             if(n>=Math.max(appPageLimit,enabled))break;
-            if(!a.active()&&!otherHeading){appDirectory.addView(text("其他应用",13,COLOR_SUBTEXT,Typeface.BOLD),topMargin(dp(12)));otherHeading=true;}
-            LinearLayout r=row();r.setPadding(dp(12),dp(10),dp(12),dp(10));r.setBackground(rounded(Color.WHITE,13));r.addView(appIcon(a.pkg,38));LinearLayout copy=vertical();
-            TextView label=text(a.label,15,COLOR_TEXT,Typeface.BOLD);label.setSingleLine();label.setEllipsize(TextUtils.TruncateAt.END);copy.addView(label);
+            if(previousActive==null||previousActive!=a.active()){
+                appDirectory.addView(ToolUi.heading(this,a.active()?"已启用应用":"其他应用"),topMargin(dp(n==0?2:12)));
+                group=ToolUi.group(this);appDirectory.addView(group,topMargin(dp(6)));previousActive=a.active();
+            }
+            LinearLayout r=row();r.setMinimumHeight(dp(56));r.setPadding(dp(4),dp(8),dp(4),dp(8));
+            r.setBackground(ToolUi.ripple(this,Color.TRANSPARENT,11));
+            ImageView icon=appIcon(a.pkg,36);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);r.addView(icon);
+            LinearLayout copy=vertical();TextView label=text(a.label,15,COLOR_TEXT,Typeface.BOLD);
+            label.setMaxLines(2);label.setEllipsize(TextUtils.TruncateAt.END);copy.addView(label);
             String sub=a.count>0?a.count+" 项已配置"+(ScopeServiceBridge.isConnected()&&!ScopeServiceBridge.isInScope(a.pkg)?" · 待 Scope":""):a.pkg;
-            TextView desc=text(sub,11,COLOR_SUBTEXT,Typeface.NORMAL);desc.setSingleLine();desc.setEllipsize(TextUtils.TruncateAt.END);copy.addView(desc,topMargin(dp(3)));
+            TextView desc=text(sub,12,COLOR_SUBTEXT,Typeface.NORMAL);desc.setMaxLines(2);desc.setEllipsize(TextUtils.TruncateAt.END);copy.addView(desc,topMargin(dp(2)));
             List<String> tags=new ArrayList<>(AppConfigPolicy.labels(values,a.pkg));if(a.blocked)tags.add(0,"断网·上次核对");
-            if(!tags.isEmpty()){TextView tag=text(String.join("  ·  ",tags),11,a.blocked?COLOR_WARN:COLOR_OK,Typeface.NORMAL);tag.setMaxLines(2);tag.setEllipsize(TextUtils.TruncateAt.END);copy.addView(tag,topMargin(dp(4)));}
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.leftMargin=dp(11);r.addView(copy,lp);r.addView(text("›",22,COLOR_ACCENT,Typeface.BOLD));r.setOnClickListener(v->openAppDetail(a.pkg));r.setFocusable(true);appDirectory.addView(r,topMargin(dp(5)));n++;
+            if(!tags.isEmpty()){
+                TextView tag=text(String.join("  ·  ",tags),11,a.blocked?COLOR_WARN:COLOR_OK,Typeface.NORMAL);
+                tag.setMaxLines(2);tag.setEllipsize(TextUtils.TruncateAt.END);copy.addView(tag,topMargin(dp(3)));
+            }
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.setMarginStart(dp(11));lp.setMarginEnd(dp(8));r.addView(copy,lp);
+            TextView arrow=text("›",22,COLOR_SUBTEXT,Typeface.NORMAL);arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);r.addView(arrow);
+            r.setOnClickListener(v->openAppDetail(a.pkg));r.setFocusable(true);ToolUi.addEntry(group,r);n++;
         }
         if(n==0)appDirectory.addView(text(appFilter==3?"暂无已核对的断网应用，可点上方核对规则":"没有符合条件的应用",13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(8)));
         if(n<apps.size()){final int count=enabled;appDirectory.addView(smallAction("显示更多应用（剩余 "+(apps.size()-n)+"）",()->{appPageLimit=Math.max(appPageLimit,count)+60;renderApps();}),topMargin(dp(10)));}
