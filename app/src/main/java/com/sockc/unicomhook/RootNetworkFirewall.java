@@ -71,6 +71,7 @@ final class RootNetworkFirewall {
                 if(!FirewallPolicy.safeUid(uid))continue;
                 String pkg=(String)e.getValue();
                 boolean valid=owned(c,uid,pkg);
+                if(valid)try{valid=eligible(c,c.getPackageManager().getApplicationInfo(pkg,0));}catch(Exception e){valid=false;}
                 // Legacy bindings without installation identity are not trusted after reinstall.
                 if(state.any(uid)&&!valid)state=FirewallPolicy.change(BACKEND,uid,false);
                 if(!state.any(uid))forget(c,uid);
@@ -91,7 +92,7 @@ final class RootNetworkFirewall {
                 if(!owned(c,uid,pkg))throw new IOException("应用安装身份已变化，请刷新");
             }
             FirewallPolicy.Snapshot state=FirewallPolicy.change(BACKEND,uid,block);
-            if(block&&!owned(c,uid,pkg)){
+            if(block&&(!owned(c,uid,pkg)||!currentlyEligible(c,pkg,uid))){
                 FirewallPolicy.change(BACKEND,uid,false);
                 forget(c,uid);
                 throw new IOException("应用安装身份已变化，已撤销断网");
@@ -99,6 +100,10 @@ final class RootNetworkFirewall {
             if(!block)forget(c,uid);
             return lastVerified=state;
         }finally{LOCK.unlock();}
+    }
+    private static boolean currentlyEligible(Context c,String pkg,int uid){
+        try{ApplicationInfo a=c.getPackageManager().getApplicationInfo(pkg,0);return a.uid==uid&&eligible(c,a);}
+        catch(Exception e){return false;}
     }
     private static long installation(Context c,String pkg,int uid){
         try{
