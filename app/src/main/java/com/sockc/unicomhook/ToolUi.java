@@ -1,0 +1,76 @@
+package com.sockc.unicomhook;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/** Shared native UI primitives. No feature state, Hook configuration or root operations. */
+final class ToolUi {
+    static final int BG=0xfff1f6fd, SURFACE=0xffffffff, TEXT=0xff142339,
+            MUTED=0xff676d78, ACCENT=0xff1667ee, SUCCESS=0xff1a8056,
+            WARNING=0xff995b00, DANGER=0xffb42318, TINT=0xffeaf2ff,
+            OUTLINE=0xffe3e9f0, SELECTED=0xffe5efff;
+    static final int PAGE_PADDING=16, CARD_RADIUS=14, ROW_ICON=36, ROW_MIN=56;
+    private ToolUi(){}
+    static int dp(Context c,int value){return Math.round(value*c.getResources().getDisplayMetrics().density);}
+    static GradientDrawable rounded(Context c,int color,int radius){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,radius));return d;
+    }
+    static GradientDrawable surface(Context c){
+        GradientDrawable d=rounded(c,SURFACE,CARD_RADIUS);d.setStroke(dp(c,1),OUTLINE);return d;
+    }
+    static RippleDrawable ripple(Context c,int color,int radius){
+        return new RippleDrawable(ColorStateList.valueOf(0x201667ee),rounded(c,color,radius),rounded(c,Color.WHITE,radius));
+    }
+    static void window(Activity a){
+        a.getWindow().setStatusBarColor(SURFACE);
+        a.getWindow().setNavigationBarColor(BG);
+        View decor=a.getWindow().getDecorView();
+        decor.setSystemUiVisibility(decor.getSystemUiVisibility()|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    }
+    static LinearLayout column(Context c){
+        LinearLayout v=new LinearLayout(c);v.setOrientation(LinearLayout.VERTICAL);return v;
+    }
+    static TextView text(Context c,CharSequence value,int size,int color,int style){
+        TextView t=new TextView(c);t.setText(value);t.setTextSize(size);t.setTextColor(color);
+        t.setTypeface(Typeface.DEFAULT,style);return t;
+    }
+    static LinearLayout card(Context c){
+        LinearLayout v=column(c);v.setPadding(dp(c,12),dp(c,12),dp(c,12),dp(c,12));
+        v.setBackground(surface(c));return v;
+    }
+    static final class Entry {
+        final LinearLayout root;
+        final TextView detail;
+        Entry(LinearLayout r,TextView d){root=r;detail=d;}
+    }
+    /** Single compact settings/action row, with live detail and full-size click target. */
+    static Entry entry(Context c,String glyph,String title,String subtitle,Runnable action){
+        LinearLayout row=new LinearLayout(c);row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(c,ROW_MIN));row.setPadding(dp(c,4),dp(c,8),dp(c,4),dp(c,8));
+        row.setBackground(ripple(c,Color.TRANSPARENT,12));
+        ImageView icon=new ImageView(c);icon.setImageDrawable(new HomeGlyph(glyph,ACCENT));
+        icon.setPadding(dp(c,7),dp(c,7),dp(c,7),dp(c,7));icon.setBackground(rounded(c,TINT,11));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(icon,new LinearLayout.LayoutParams(dp(c,ROW_ICON),dp(c,ROW_ICON)));
+        LinearLayout copy=column(c);
+        copy.addView(text(c,title,15,TEXT,Typeface.BOLD));
+        TextView detail=text(c,subtitle,12,MUTED,Typeface.NORMAL);
+        LinearLayout.LayoutParams detailParams=new LinearLayout.LayoutParams(-1,-2);
+        detailParams.topMargin=dp(c,3);copy.addView(detail,detailParams);
+        LinearLayout.LayoutParams copyParams=new LinearLayout.LayoutParams(0,-2,1);
+        copyParams.setMarginStart(dp(c,12));copyParams.setMarginEnd(dp(c,8));row.addView(copy,copyParams);
+        TextView arrow=text(c,"›",24,MUTED,Typeface.NORMAL);arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(arrow);row.setFocusable(true);row.setOnClickListener(v->action.run());
+        return new Entry(row,detail);
+    }
+}
