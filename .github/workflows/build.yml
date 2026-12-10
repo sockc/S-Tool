@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -56,8 +56,13 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     needs: build
+    permissions:
+      contents: write
+    concurrency:
+      group: s-tool-official-release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     env:
       SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
@@ -67,19 +72,72 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check version and release eligibility
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([0-9]+\.[0-9]+\.[0-9]+)"[[:space:]]*$/\1/p' app/build.gradle)
+          code=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+)[[:space:]]*$/\1/p' app/build.gradle)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[1-9][0-9]*$ ]]
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            [[ "$GITHUB_REF_NAME" == "$tag" ]] || { echo "::error::Tag does not match versionName"; exit 1; }
+          else
+            current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+            if [[ "$current" != "$GITHUB_SHA" ]]; then
+              echo "Newer main commit exists; skip stale release run."
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          # Fail closed on API errors, and include drafts to avoid overwriting assets.
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          if jq -e --arg tag "$tag" 'flatten | any(.tag_name == $tag and .draft == false)' "$RUNNER_TEMP/releases.json" >/dev/null; then
+            echo "Already released: $tag"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if jq -e --arg tag "$tag" 'flatten | any(.tag_name == $tag)' "$RUNNER_TEMP/releases.json" >/dev/null; then
+            echo "::error::Existing draft release requires review; refusing to overwrite."
+            exit 1
+          fi
+          previous=$(jq -r 'flatten | .[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' "$RUNNER_TEMP/releases.json" | sort -V | tail -1)
+          [[ -n "$previous" ]] || { echo "::error::No previous stable release for signature continuity check"; exit 1; }
+          if [[ "$(printf '%s\n' "$previous" "$tag" | sort -V | tail -1)" != "$tag" || "$previous" == "$tag" ]]; then
+            echo "::error::Version is not newer than $previous"
+            exit 1
+          fi
+          # Never move an existing tag. A failed release may be retried at the same commit.
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            [[ "$(git rev-parse "refs/tags/$tag^{commit}")" == "$GITHUB_SHA" ]] || { echo "::error::Existing tag points to another commit"; exit 1; }
+          fi
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
 
       - name: Set up JDK 17
+        if: steps.version.outputs.publish == 'true'
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Set up Gradle
+        if: steps.version.outputs.publish == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
 
       - name: Validate signing secrets
+        if: steps.version.outputs.publish == 'true'
         run: |
           test -n "$SIGNING_KEY_BASE64"
           test -n "$KEYSTORE_PASSWORD"
@@ -87,23 +145,83 @@ jobs:
           test -n "$KEY_PASSWORD"
 
       - name: Restore release keystore
+        if: steps.version.outputs.publish == 'true'
         run: |
           echo "$SIGNING_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/s-tool-release.jks"
 
       - name: Build signed release APK
+        if: steps.version.outputs.publish == 'true'
         env:
           SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/s-tool-release.jks
         run: gradle --no-daemon clean assembleRelease
 
-      - name: Generate SHA256
-        run: sha256sum app/build/outputs/apk/release/*.apk > S-Tool-SHA256.txt
-
-      - name: Create GitHub Release
+      - name: Verify APK version and signing continuity
+        if: steps.version.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_TAG: ${{ steps.version.outputs.tag }}
+          EXPECTED_CODE: ${{ steps.version.outputs.code }}
+          PREVIOUS_TAG: ${{ steps.version.outputs.previous }}
+        shell: bash
         run: |
-          gh release create "$GITHUB_REF_NAME" \
+          set -euo pipefail
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          tools_dir=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          signer="$tools_dir/apksigner"
+          aapt="$tools_dir/aapt"
+          test -x "$signer"
+          test -x "$aapt"
+          shopt -s nullglob
+          apk=(app/build/outputs/apk/release/*.apk)
+          [[ ${#apk[@]} -eq 1 ]]
+          mkdir -p "$RUNNER_TEMP/previous-release"
+          gh release download "$PREVIOUS_TAG" --pattern '*.apk' --dir "$RUNNER_TEMP/previous-release"
+          old=("$RUNNER_TEMP"/previous-release/*.apk)
+          [[ ${#old[@]} -eq 1 ]]
+          cert() {
+            "$signer" verify --print-certs "$1" | sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$/\1/p' | sort
+          }
+          old_cert=$(cert "${old[0]}")
+          new_cert=$(cert "${apk[0]}")
+          [[ -n "$new_cert" && "$new_cert" == "$old_cert" ]] || { echo "::error::Signing certificate differs from previous release"; exit 1; }
+          badging=$("$aapt" dump badging "${apk[0]}")
+          old_badging=$("$aapt" dump badging "${old[0]}")
+          package_line=$(printf '%s\n' "$badging" | sed -n '/^package: /p')
+          old_line=$(printf '%s\n' "$old_badging" | sed -n '/^package: /p')
+          [[ "$package_line" == *"name='com.sockc.unicomhook'"* && "$package_line" == *"versionCode='$EXPECTED_CODE'"* && "$package_line" == *"versionName='${EXPECTED_TAG#v}'"* ]]
+          old_code=$(printf '%s\n' "$old_line" | sed -nE "s/.*versionCode='([0-9]+)'.*/\1/p")
+          [[ "$old_line" == *"name='com.sockc.unicomhook'"* && "$old_code" =~ ^[0-9]+$ ]]
+          (( EXPECTED_CODE > old_code ))
+          echo "PASS signed APK identity, version and certificate continuity"
+
+      - name: Generate SHA256
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          (cd app/build/outputs/apk/release && sha256sum -- *.apk) > S-Tool-SHA256.txt
+          (cd app/build/outputs/apk/release && sha256sum --check "$GITHUB_WORKSPACE/S-Tool-SHA256.txt")
+
+      - name: Create GitHub Release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            current=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+            [[ "$current" == "$GITHUB_SHA" ]] || { echo "Main moved; skip stale release."; exit 0; }
+          fi
+          git fetch origin --tags
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            [[ "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" == "$GITHUB_SHA" ]] || { echo "::error::Tag target mismatch"; exit 1; }
+          else
+            git tag "$RELEASE_TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$RELEASE_TAG"
+          fi
+          gh release create "$RELEASE_TAG" \
             app/build/outputs/apk/release/*.apk \
             S-Tool-SHA256.txt \
-            --title "S Tool $GITHUB_REF_NAME" \
+            --verify-tag \
+            --title "S Tool $RELEASE_TAG" \
             --generate-notes
