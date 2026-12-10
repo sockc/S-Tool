@@ -79,12 +79,12 @@ public final class FirewallPolicyTest {
         check(ordered.rules.get("iptables").equals(original),"restore exact rule spec and original position");
         Fake changed=new Fake();
         List<String> external=changed.rules.get("iptables");
-        FirewallPolicy.Backend concurrent=(family,args)->{
-            if(family.equals("ip6tables")&&args.startsWith("-I OUTPUT ")){
+        FirewallPolicy.Backend concurrent=(family,command)->{
+            if(family.equals("ip6tables")&&command.startsWith("-I OUTPUT ")){
                 external.add("-A OUTPUT -j new_external_chain");
                 throw new IOException("injected external change");
             }
-            return changed.run(family,args);
+            return changed.run(family,command);
         };
         try{FirewallPolicy.change(concurrent,UID,true);throw new AssertionError("expected failure");}
         catch(IOException e){check(e.getMessage().contains("回滚未完整核验"),"do not claim full rollback with changed surrounding chain");}
