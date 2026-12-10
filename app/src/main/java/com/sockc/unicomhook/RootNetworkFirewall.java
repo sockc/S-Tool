@@ -42,7 +42,11 @@ final class RootNetworkFirewall {
     }
     static final FirewallPolicy.Backend BACKEND=(family,args)->{
         if(!"iptables".equals(family)&&!"ip6tables".equals(family))throw new IllegalArgumentException();
-        return root("/system/bin/"+family+" -w 3 -t filter "+args,12);
+        // Select a known system binary before any rule command runs. Never retry a mutation.
+        String system="/system/bin/"+family, xbin="/system/xbin/"+family;
+        return root("if [ -x "+system+" ]; then "+system+" -w 3 -t filter "+args+
+                "; elif [ -x "+xbin+" ]; then "+xbin+" -w 3 -t filter "+args+
+                "; else echo '"+family+" unavailable'; exit 127; fi",12);
     };
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
     static boolean eligible(Context c,ApplicationInfo a){
