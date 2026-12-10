@@ -12,6 +12,7 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.Switch;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -102,6 +103,26 @@ final class ToolUi {
         button.setBackground(ripple(c,danger?0xfffff1ef:TINT,11));
         button.setMinHeight(dp(c,48));button.setMinimumHeight(dp(c,48));
         button.setPadding(dp(c,8),dp(c,6),dp(c,8),dp(c,6));
+    }
+    static void styleSwitch(Switch toggle){
+        int[][] states={{-android.R.attr.state_enabled,android.R.attr.state_checked},
+                {-android.R.attr.state_enabled},{android.R.attr.state_checked},{}};
+        toggle.setThumbTintList(new ColorStateList(states,new int[]{0xff9baec8,0xffc4cbd3,ACCENT,0xff8795a5}));
+        toggle.setTrackTintList(new ColorStateList(states,new int[]{0xffd6e1f0,0xffe4e8ed,0xffa6c7fb,0xffd9e0e8}));
+        toggle.setMinHeight(dp(toggle.getContext(),48));
+    }
+    static void addPair(LinearLayout row,View first,View second){
+        Context c=row.getContext();row.setGravity(Gravity.TOP);
+        row.addView(first,new LinearLayout.LayoutParams(0,-2,1f));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1f);
+        p.setMarginStart(dp(c,8));row.addView(second,p);
+    }
+    static void filterSelection(TextView view,boolean selected){
+        Context c=view.getContext();
+        view.setBackground(ripple(c,selected?SELECTED:Color.TRANSPARENT,10));
+        view.setTextColor(selected?ACCENT:MUTED);
+        view.setTypeface(Typeface.DEFAULT,selected?Typeface.BOLD:Typeface.NORMAL);
+        view.setSelected(selected);
     }
     static final class Entry {
         final LinearLayout root;
