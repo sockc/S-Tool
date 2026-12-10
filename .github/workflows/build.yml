@@ -178,12 +178,33 @@ jobs:
           gh release download "$PREVIOUS_TAG" --pattern '*.apk' --dir "$RUNNER_TEMP/previous-release"
           old=("$RUNNER_TEMP"/previous-release/*.apk)
           [[ ${#old[@]} -eq 1 ]]
+          # Compare verified public certificate fingerprints; never log signing secrets.
           cert() {
-            "$signer" verify --print-certs "$1" | sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)$/\1/p' | sort
+            local input="$1" label="$2" report="$RUNNER_TEMP/$2-cert-report.txt"
+            local digests
+            LC_ALL=C "$signer" verify --verbose --print-certs "$input" > "$report"
+            if ! digests=$(awk '
+              tolower($0) ~ /^[[:space:]]*signer #[0-9]+ certificate sha-256 digest[[:space:]]*:/ {
+                value=$0
+                sub(/^[^:]*:/,"",value)
+                gsub(/[:[:space:]]/,"",value)
+                value=tolower(value)
+                if (length(value)!=64 || value !~ /^[0-9a-f]+$/) { invalid=1; next }
+                print value
+                count++
+              }
+              END { if (invalid || !count) exit 1 }
+            ' "$report" | LC_ALL=C sort); then
+              echo "::error::Cannot parse verified signer SHA-256 for $label" >&2
+              grep -iE 'signer|certificate.*digest' "$report" >&2 || true
+              return 1
+            fi
+            printf '%s\n' "$digests"
           }
-          old_cert=$(cert "${old[0]}")
-          new_cert=$(cert "${apk[0]}")
-          [[ -n "$new_cert" && "$new_cert" == "$old_cert" ]] || { echo "::error::Signing certificate differs from previous release"; exit 1; }
+          old_cert=$(cert "${old[0]}" previous)
+          new_cert=$(cert "${apk[0]}" candidate)
+          printf 'Previous APK signer SHA-256:\n%s\nCandidate APK signer SHA-256:\n%s\n' "$old_cert" "$new_cert"
+          [[ -n "$old_cert" && -n "$new_cert" && "$new_cert" == "$old_cert" ]] || { echo "::error::Verified APK signing certificates differ; restore the original signing key before publishing"; exit 1; }
           badging=$("$aapt" dump badging "${apk[0]}")
           old_badging=$("$aapt" dump badging "${old[0]}")
           package_line=$(printf '%s\n' "$badging" | sed -n '/^package: /p')
