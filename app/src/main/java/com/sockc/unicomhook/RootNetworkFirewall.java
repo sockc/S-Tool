@@ -11,6 +11,7 @@ import java.util.concurrent.locks.ReentrantLock;
 /** Root is requested only by the module UI, never in a target app or exported provider. */
 final class RootNetworkFirewall {
     private static final String PREF="s_tool_network_firewall_v1";
+    private static final String INSTALL="install:";
     static final ReentrantLock LOCK=new ReentrantLock();
     private static volatile FirewallPolicy.Snapshot lastVerified;
     static FirewallPolicy.Snapshot cached(){return lastVerified;}
@@ -69,39 +70,65 @@ final class RootNetworkFirewall {
                 int uid;try{uid=Integer.parseInt(e.getKey());}catch(Exception ignored){continue;}
                 if(!FirewallPolicy.safeUid(uid))continue;
                 String pkg=(String)e.getValue();
-                boolean valid=false;
-                try{ApplicationInfo a=c.getPackageManager().getApplicationInfo(pkg,0);valid=a.uid==uid&&eligible(c,a);}catch(Exception ignored){}
+                boolean valid=owned(c,uid,pkg);
+                // Legacy bindings without installation identity are not trusted after reinstall.
                 if(state.any(uid)&&!valid)state=FirewallPolicy.change(BACKEND,uid,false);
-                if(!state.any(uid))prefs(c).edit().remove(e.getKey()).commit();
+                if(!state.any(uid))forget(c,uid);
             }
             return lastVerified=state;
         }finally{LOCK.unlock();}
     }
-    static FirewallPolicy.Snapshot set(Context c,String pkg,int uid,boolean block)throws Exception{
+    private static FirewallPolicy.Snapshot set(Context c,String pkg,int uid,boolean block)throws Exception{
         LOCK.lock();
         try{
             lastVerified=null;
             if(block){
                 ApplicationInfo a=c.getPackageManager().getApplicationInfo(pkg,0);
                 if(a.uid!=uid||!eligible(c,a))throw new IOException("应用 UID 已变化或属于受保护应用");
-                if(!prefs(c).edit().putString(String.valueOf(uid),pkg).commit())throw new IOException("无法保存规则归属");
+                long stamp=installation(c,pkg,uid);
+                if(stamp<=0)throw new IOException("无法核验应用安装身份");
+                if(!prefs(c).edit().putString(String.valueOf(uid),pkg).putLong(INSTALL+uid,stamp).commit())throw new IOException("无法保存规则归属");
+                if(!owned(c,uid,pkg))throw new IOException("应用安装身份已变化，请刷新");
             }
             FirewallPolicy.Snapshot state=FirewallPolicy.change(BACKEND,uid,block);
-            if(!block)prefs(c).edit().remove(String.valueOf(uid)).commit();
+            if(block&&!owned(c,uid,pkg)){
+                FirewallPolicy.change(BACKEND,uid,false);
+                forget(c,uid);
+                throw new IOException("应用安装身份已变化，已撤销断网");
+            }
+            if(!block)forget(c,uid);
             return lastVerified=state;
         }finally{LOCK.unlock();}
+    }
+    private static long installation(Context c,String pkg,int uid){
+        try{
+            android.content.pm.PackageInfo p=c.getPackageManager().getPackageInfo(pkg,0);
+            return p.applicationInfo!=null&&p.applicationInfo.uid==uid?p.firstInstallTime:0;
+        }catch(Exception e){return 0;}
+    }
+    private static void forget(Context c,int uid){
+        prefs(c).edit().remove(String.valueOf(uid)).remove(INSTALL+uid).commit();
     }
     static FirewallPolicy.Snapshot clear(Context c)throws Exception{
         LOCK.lock();
         try{lastVerified=null;FirewallPolicy.clear(BACKEND);FirewallPolicy.Snapshot s=FirewallPolicy.read(BACKEND);prefs(c).edit().clear().commit();return lastVerified=s;}
         finally{LOCK.unlock();}
     }
-    static boolean owned(Context c,int uid,String pkg){return FirewallPolicy.safeUid(uid)&&pkg!=null&&pkg.equals(prefs(c).getString(String.valueOf(uid),null));}
+    static boolean recordedOwner(Context c,int uid,String pkg){
+        return FirewallPolicy.safeUid(uid)&&pkg!=null&&pkg.equals(prefs(c).getString(String.valueOf(uid),null));
+    }
+    static boolean owned(Context c,int uid,String pkg){
+        if(!recordedOwner(c,uid,pkg))return false;
+        long stamp=prefs(c).getLong(INSTALL+uid,0);
+        return stamp>0&&stamp==installation(c,pkg,uid);
+    }
     static void onRemoved(Context c,int uid,String pkg){
-        if(!owned(c,uid,pkg)||!LOCK.tryLock())return;
+        if(!recordedOwner(c,uid,pkg)||owned(c,uid,pkg))return;
+        // Invalidate the cached observation even if another operation owns the lock.
+        lastVerified=null;
+        if(!LOCK.tryLock())return;
         try{
-            if(!owned(c,uid,pkg))return;
-            lastVerified=null;
+            if(!recordedOwner(c,uid,pkg)||owned(c,uid,pkg))return;
             // One bounded shell process in the broadcast window. A later UI
             // refresh revalidates both tables; retain ownership if cleanup fails.
             String rule=FirewallPolicy.rule(uid);
