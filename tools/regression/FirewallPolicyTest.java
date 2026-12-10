@@ -24,9 +24,10 @@ public final class FirewallPolicyTest {
                 return "-P OUTPUT ACCEPT\n"+String.join("\n",r);
             }
             writes++;
-            if(args.startsWith("-I OUTPUT 1 ")){
+            if(args.startsWith("-I OUTPUT ")){
                 if(v6&&fail6Insert)throw new IOException("no owner support");
-                r.add(0,"-A OUTPUT "+args.substring("-I OUTPUT 1 ".length()));return "";
+                String[] parts=args.split(" ",4);int index=Integer.parseInt(parts[2])-1;
+                r.add(index,"-A OUTPUT "+parts[3]);return "";
             }
             if(args.startsWith("-D OUTPUT ")){
                 if((!v6&&fail4Delete)||(v6&&fail6Delete)||args.contains("--uid-owner "+failDeleteUid+" "))throw new IOException("delete failed");
@@ -68,6 +69,14 @@ public final class FirewallPolicyTest {
         Fake f=new Fake();f.fail6Insert=true;
         fails(()->FirewallPolicy.change(f,UID,true),"ipv6 insert failure");
         check(!FirewallPolicy.read(f).any(UID),"rollback first family");
+        Fake ordered=new Fake();
+        String exactOld="-A OUTPUT "+rule+" --reject-with icmp-port-unreachable";
+        ordered.rules.get("iptables").add(exactOld);
+        ordered.rules.get("iptables").add("-A OUTPUT "+FirewallPolicy.rule(OTHER));
+        List<String> original=new ArrayList<>(ordered.rules.get("iptables"));
+        ordered.fail6Insert=true;
+        fails(()->FirewallPolicy.change(ordered,UID,true),"rollback existing lower priority rule");
+        check(ordered.rules.get("iptables").equals(original),"restore exact rule spec and original position");
         Fake unsupported=new Fake();unsupported.fail6Read=true;
         fails(()->FirewallPolicy.change(unsupported,UID,true),"missing ipv6");
         check(unsupported.writes==0,"preflight before writes");
