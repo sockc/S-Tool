@@ -125,6 +125,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/RootCommandRunner.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallUiPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/UpdatePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/UiPalette.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -332,3 +333,11 @@ def updatePolicyVerify = tasks.register('verifyUpdatePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.UpdatePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn updatePolicyVerify }
+
+// Semantic foreground/background contrast in both appearance modes.
+def uiPaletteVerify = tasks.register('verifyUiPalette', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.UiPaletteTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn uiPaletteVerify }
