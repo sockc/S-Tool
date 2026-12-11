@@ -50,7 +50,7 @@ public final class MainActivity extends ToolActivity {
         COLOR_BG=ToolUi.color(this,ToolUi.BG);COLOR_CARD=ToolUi.color(this,ToolUi.SURFACE);
         COLOR_TEXT=ToolUi.color(this,ToolUi.TEXT);COLOR_SUBTEXT=ToolUi.color(this,ToolUi.MUTED);
         COLOR_ACCENT=ToolUi.color(this,ToolUi.ACCENT);COLOR_OK=ToolUi.color(this,ToolUi.SUCCESS);
-        COLOR_WARN=ToolUi.color(this,ToolUi.WARNING);COLOR_SUBCARD=ToolUi.color(this,0xfff8f9fb);
+        COLOR_WARN=ToolUi.color(this,ToolUi.WARNING);COLOR_SUBCARD=ToolUi.color(this,UiPalette.SUBCARD);
     }
 
     private SharedPreferences preferences;
@@ -59,7 +59,7 @@ public final class MainActivity extends ToolActivity {
     private static final int BACKUP_EXPORT=8711,BACKUP_IMPORT=8712;
     private boolean backupBusy;
     private static final java.util.concurrent.ExecutorService UPDATE_WORK=java.util.concurrent.Executors.newSingleThreadExecutor();
-    private boolean updateChecking;
+    private boolean updateChecking,activityResumed;
     private ToolUi.Entry updateEntry;
 
     private TextView configStatus;
@@ -147,6 +147,7 @@ public final class MainActivity extends ToolActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        activityResumed=true;
 
         if(!scopeListenerAdded){ScopeServiceBridge.addListener(homeScopeListener);scopeListenerAdded=true;}
         ScopeServiceBridge.refreshScope();
@@ -164,6 +165,7 @@ public final class MainActivity extends ToolActivity {
         out.putString("app_query",appSearch.getText().toString());out.putInt("app_scroll",appsScroll.getScrollY());
     }
     @Override protected void onPause(){
+        activityResumed=false;
         if(scopeListenerAdded){ScopeServiceBridge.removeListener(homeScopeListener);scopeListenerAdded=false;}
         uiHandler.removeCallbacks(scopeRefresh);uiHandler.removeCallbacks(searchRefresh);
         super.onPause();
@@ -363,6 +365,7 @@ public final class MainActivity extends ToolActivity {
                 updateChecking=false;updateEntry.root.setEnabled(true);
                 if(failure!=null){
                     updateEntry.detail.setText("检查失败 · 点击重试");
+                    if(!activityResumed||currentPage!=3)return;
                     String reason=failure instanceof java.io.IOException&&failure.getMessage()!=null&&
                             !failure.getMessage().isEmpty()?failure.getMessage():"版本信息校验失败";
                     if(failure instanceof java.net.SocketTimeoutException)reason="网络连接超时";
@@ -374,6 +377,7 @@ public final class MainActivity extends ToolActivity {
                 }
                 int order=UpdatePolicy.compare(result.version,installed);
                 updateEntry.detail.setText(order>0?"发现新版本 "+result.tag:order==0?"已是最新正式版 "+result.tag:"当前版本高于最新正式版 "+result.tag);
+                if(!activityResumed||currentPage!=3)return;
                 String message="当前版本：v"+installed+"\n最新正式版："+result.tag;
                 if(order>0){
                     if(!result.notes.isEmpty())message+="\n\n更新说明\n"+result.notes;
