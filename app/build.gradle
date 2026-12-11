@@ -127,6 +127,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/UpdatePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/UiPalette.java'),
             file('src/main/java/com/sockc/unicomhook/TemplatePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/TemplateBackupPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -350,3 +351,11 @@ def templatePolicyVerify = tasks.register('verifyTemplatePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.TemplatePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn templatePolicyVerify }
+
+// Portable template file validation and non-overwriting import regression.
+def templateBackupVerify = tasks.register('verifyTemplateBackupPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.TemplateBackupPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn templateBackupVerify }
