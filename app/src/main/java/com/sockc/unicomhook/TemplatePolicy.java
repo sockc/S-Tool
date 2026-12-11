@@ -12,12 +12,16 @@ final class TemplatePolicy {
                 &&!Arrays.asList("com.sockc.unicomhook","android","com.android.settings",
                 "com.android.systemui","com.airvoy.airvoy").contains(pkg);
     }
+    // Explicit list: future universal features must be reviewed before template eligibility.
     static List<String> allowed(){
-        List<String> caps=new ArrayList<>();
-        for(String cap:FeatureRegistry.universalCapabilities())
-            if(!FeatureRegistry.UNIVERSAL_REWARDED_CLOSE.equals(cap)&&!FeatureRegistry.UNIVERSAL_AD_DIAGNOSTICS.equals(cap))
-                caps.add(cap);
-        return Collections.unmodifiableList(caps);
+        return Collections.unmodifiableList(Arrays.asList(
+                FeatureRegistry.UNIVERSAL_SPLASH_SKIP,FeatureRegistry.UNIVERSAL_MARKETING_POPUP,
+                FeatureRegistry.UNIVERSAL_AD_BANNER,FeatureRegistry.UNIVERSAL_WEB_AD_FILTER,
+                FeatureRegistry.UNIVERSAL_ORDINARY_FULLSCREEN,FeatureRegistry.UNIVERSAL_AD_NAV_GUARD,
+                FeatureRegistry.UNIVERSAL_NATIVE_AD,FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT,
+                FeatureRegistry.UNIVERSAL_LOCATION,FeatureRegistry.UNIVERSAL_SCREENSHOT,
+                FeatureRegistry.UNIVERSAL_CLIPBOARD,FeatureRegistry.UNIVERSAL_DEVICE_ID,
+                FeatureRegistry.UNIVERSAL_FILE_MEDIA,FeatureRegistry.UNIVERSAL_APP_LIST));
     }
     static Set<String> validate(Collection<String> caps){
         if(caps==null||caps.isEmpty())throw new IllegalArgumentException("请选择至少一项功能");
@@ -27,10 +31,17 @@ final class TemplatePolicy {
     }
     static String name(String raw){
         String value=raw==null?"":raw.trim();
-        if(value.isEmpty()||value.length()>MAX_NAME||value.matches("(?s).*\\p{Cntrl}.*"))
+        if(value.isEmpty()||value.length()>MAX_NAME||value.matches("(?s).*[\\p{Cntrl}\\p{Cf}\\p{Zl}\\p{Zp}].*"))
             throw new IllegalArgumentException("请输入 1–32 个字符的模板名称");
+        for(int i=0;i<value.length();i++){
+            char ch=value.charAt(i);
+            if(Character.isHighSurrogate(ch)){
+                if(i+1>=value.length()||!Character.isLowSurrogate(value.charAt(++i)))throw new IllegalArgumentException("模板名称字符无效");
+            }else if(Character.isLowSurrogate(ch))throw new IllegalArgumentException("模板名称字符无效");
+        }
         return value;
     }
+    static String nameKey(String raw){return name(raw).toLowerCase(Locale.ROOT);}
     static Set<String> capture(Map<String,?> values,String pkg){
         if(!eligible(pkg))throw new IllegalArgumentException("此应用不支持模板");
         Set<String> out=new LinkedHashSet<>();
