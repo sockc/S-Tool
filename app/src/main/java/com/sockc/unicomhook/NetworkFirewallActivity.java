@@ -18,8 +18,8 @@ import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class NetworkFirewallActivity extends Activity {
-    private static final int BG=0xfff1f6fd,TEXT=0xff142339,BLUE=0xff1667ee,GRAY=0xff676d78,RED=0xffb42318,GREEN=0xff1a8f56;
+public final class NetworkFirewallActivity extends ToolActivity {
+    private int BG,TEXT,BLUE,GRAY,RED,GREEN;
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private static final class App {
         final String pkg,label; final int uid; final boolean eligible;
@@ -38,11 +38,12 @@ public final class NetworkFirewallActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);
-        getWindow().setStatusBarColor(Color.WHITE);getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        BG=ToolUi.color(this,ToolUi.BG);TEXT=ToolUi.color(this,ToolUi.TEXT);BLUE=ToolUi.color(this,ToolUi.ACCENT);
+        GRAY=ToolUi.color(this,ToolUi.MUTED);RED=ToolUi.color(this,ToolUi.DANGER);GREEN=ToolUi.color(this,ToolUi.SUCCESS);
+        ToolUi.window(this);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(16),dp(12),dp(16),dp(24));scroll.addView(root);
-        TextView back=text("‹ 返回",15,BLUE,true);back.setPadding(0,dp(8),0,dp(8));back.setOnClickListener(v->finish());root.addView(back);
+        LinearLayout root=column();root.setBackgroundColor(BG);root.setPadding(dp(ToolUi.PAGE_PADDING),dp(12),dp(ToolUi.PAGE_PADDING),dp(18));scroll.addView(root);
+        TextView back=text("‹ 返回",15,BLUE,true);back.setPadding(dp(4),dp(8),dp(4),dp(8));back.setMinHeight(dp(48));back.setGravity(Gravity.CENTER_VERTICAL);back.setFocusable(true);back.setBackground(ToolUi.ripple(this,Color.TRANSPARENT,10));back.setOnClickListener(v->finish());root.addView(back);
         root.addView(text("应用断网",26,TEXT,true));
         add(root,text("Root 防火墙 · Wi-Fi / 移动数据 · IPv4 / IPv6",12,GRAY,false),4);
         LinearLayout card=card();status=text("尚未检查",13,TEXT,true);card.addView(status);
@@ -50,11 +51,11 @@ public final class NetworkFirewallActivity extends Activity {
         counts=text("已断网 — · 异常 — · 可管理 —",12,TEXT,true);add(card,counts,8);
         LinearLayout controls=row();refresh=button("刷新");refresh.setOnClickListener(v->refresh());
         diagnostic=button("诊断");diagnostic.setOnClickListener(v->showDiagnostic());
-        clear=button("全部恢复");clear.setTextColor(RED);clear.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("解除全部 S-Tool 断网").setMessage("仅移除本工具创建的 IPv4 / IPv6 规则，其他防火墙规则不变。").setNegativeButton("取消",null).setPositiveButton("解除",(dialog,w)->run("正在恢复联网…",()->RootNetworkFirewall.clear(getApplicationContext()),false)).show());
+        clear=button("全部恢复");ToolUi.styleButton(clear,true);clear.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("解除全部 S-Tool 断网").setMessage("仅移除本工具创建的 IPv4 / IPv6 规则，其他防火墙规则不变。").setNegativeButton("取消",null).setPositiveButton("解除",(dialog,w)->run("正在恢复联网…",()->RootNetworkFirewall.clear(getApplicationContext()),false)).show());
         for(Button b:Arrays.asList(refresh,diagnostic,clear))controls.addView(b,new LinearLayout.LayoutParams(0,-2,1));
         add(card,controls,4);add(card,text("仅管理本工具规则；不接管 VPN。重启后需重新核验。",11,GRAY,false),2);add(root,card,10);
-        search=new EditText(this);search.setSingleLine(true);search.setTextSize(14);search.setHint("搜索应用名称或包名");search.setPadding(dp(12),dp(8),dp(12),dp(8));search.setBackground(round(Color.WHITE,12));add(root,search,8);
-        LinearLayout filterRow=row();String[] labels={"全部","已断网","异常","其他"};
+        search=new EditText(this);search.setSingleLine(true);search.setHint("搜索应用名称或包名");ToolUi.styleInput(search);add(root,search,8);
+        LinearLayout filterRow=row();filterRow.setBackground(ToolUi.surface(this));filterRow.setPadding(dp(3),dp(3),dp(3),dp(3));String[] labels={"全部","已断网","异常","其他"};
         for(int i=0;i<labels.length;i++){final int index=i;Button b=button(labels[i]);filters.add(b);b.setOnClickListener(v->{filter=index;limit=40;render();});filterRow.addView(b,new LinearLayout.LayoutParams(0,-2,1));}
         add(root,filterRow,4);list=column();add(root,list,2);
         root.setFocusableInTouchMode(true);setContentView(scroll);root.requestFocus();
@@ -132,7 +133,7 @@ public final class NetworkFirewallActivity extends Activity {
         }
         if(state.snapshot!=null)for(int uid:state.snapshot.uids())if(!associated.contains(uid))abnormal++;
         counts.setText("已断网 "+(state.snapshot==null?"—":blocked)+" · 异常 "+(state.snapshot==null?"—":abnormal)+" · 可管理 "+eligible);
-        for(int i=0;i<filters.size();i++){filters.get(i).setTextColor(i==filter?BLUE:GRAY);filters.get(i).setTypeface(Typeface.DEFAULT,i==filter?Typeface.BOLD:Typeface.NORMAL);}
+        for(int i=0;i<filters.size();i++)ToolUi.filterSelection(filters.get(i),i==filter);
         list.removeAllViews();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
         List<App> shown=new ArrayList<>();Map<String,FirewallUiPolicy.AppState> states=new HashMap<>();
         for(App a:apps){
@@ -146,11 +147,11 @@ public final class NetworkFirewallActivity extends Activity {
             if(n>=limit)break;
             FirewallUiPolicy.AppState s=states.get(a.pkg);
             boolean canChange=state.canChange(s,busy),restore=s==FirewallUiPolicy.AppState.BLOCKED||s==FirewallUiPolicy.AppState.PARTIAL;
-            LinearLayout r=row();r.setPadding(dp(10),dp(5),dp(10),dp(5));r.setBackground(round(Color.WHITE,12));
+            LinearLayout r=row();r.setPadding(dp(10),dp(5),dp(10),dp(5));r.setBackground(ToolUi.surface(this));r.setMinimumHeight(dp(56));
             ImageView icon=new ImageView(this);try{icon.setImageDrawable(getPackageManager().getApplicationIcon(a.pkg));}catch(Exception ignored){}r.addView(icon,new LinearLayout.LayoutParams(dp(32),dp(32)));
             LinearLayout copy=column();copy.addView(text(a.label,14,TEXT,true));add(copy,text(description(s),11,rank(s)<2?RED:GRAY,false),2);
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);cp.leftMargin=dp(9);r.addView(copy,cp);
-            Button action=button(canChange?(restore?"恢复联网":"断网"):"不可操作");action.setTextColor(canChange?(restore?GREEN:BLUE):GRAY);action.setEnabled(canChange);
+            Button action=button(canChange?(restore?"恢复联网":"断网"):"不可操作");ToolUi.styleButton(action,canChange&&!restore);action.setEnabled(canChange);
             action.setOnClickListener(v->{
                 if(busy||!state.canChange(appState(a),false))return;
                 if(restore)run("正在恢复 "+a.label,()->RootNetworkFirewall.setForApp(getApplicationContext(),a.pkg,a.uid,false),false);
@@ -171,9 +172,9 @@ public final class NetworkFirewallActivity extends Activity {
     }
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
-    private LinearLayout card(){LinearLayout l=column();l.setPadding(dp(12),dp(10),dp(12),dp(10));l.setBackground(round(Color.WHITE,15));return l;}
+    private LinearLayout card(){return ToolUi.card(this);}
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setTypeface(Typeface.DEFAULT,bold?Typeface.BOLD:Typeface.NORMAL);return t;}
-    private Button button(String s){Button b=new Button(this);b.setText(s);b.setTextColor(BLUE);b.setAllCaps(false);b.setTextSize(12);b.setMinWidth(0);return b;}
+    private Button button(String s){Button b=new Button(this);b.setText(s);ToolUi.styleButton(b,false);b.setMinWidth(0);return b;}
     private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private void add(LinearLayout parent,View child,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(margin);parent.addView(child,p);}

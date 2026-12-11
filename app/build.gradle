@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1701
-        versionName "1.7.1"
+        versionCode 1800
+        versionName "1.8.0"
     }
 
     buildTypes {
@@ -124,6 +124,8 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/RootCommandRunner.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallUiPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/UpdatePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/UiPalette.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -323,3 +325,19 @@ def firewallUiVerify = tasks.register('verifyFirewallUiPolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.FirewallUiPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn firewallUiVerify }
+
+// Stable version comparison and trusted release identity, no network required.
+def updatePolicyVerify = tasks.register('verifyUpdatePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.UpdatePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn updatePolicyVerify }
+
+// Semantic foreground/background contrast in both appearance modes.
+def uiPaletteVerify = tasks.register('verifyUiPalette', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.UiPaletteTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn uiPaletteVerify }
