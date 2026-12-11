@@ -58,6 +58,9 @@ public final class MainActivity extends ToolActivity {
     private boolean updatingSwitches;
     private static final int BACKUP_EXPORT=8711,BACKUP_IMPORT=8712;
     private boolean backupBusy;
+    private static final java.util.concurrent.ExecutorService UPDATE_WORK=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private boolean updateChecking;
+    private ToolUi.Entry updateEntry;
 
     private TextView configStatus;
     private TextView enabledSummary;
@@ -307,6 +310,8 @@ public final class MainActivity extends ToolActivity {
                 .setTitle("外观模式").setSingleChoiceItems(modeNames,ToolActivity.appearance(this),(dialog,which)->{
                     dialog.dismiss();chooseAppearance(which);
                 }).setNegativeButton("取消",null).show()));
+        updateEntry=ToolUi.entry(this,"update","检查更新","当前版本 "+getVersion(getPackageName()),()->checkForUpdate());
+        ToolUi.addEntry(appearance,updateEntry.root);
         body.addView(appearance,topMargin(dp(12)));
         body.addView(heading("通用保护与功能",null,null),topMargin(dp(16)));
         LinearLayout tools=ToolUi.group(this);
@@ -334,6 +339,53 @@ public final class MainActivity extends ToolActivity {
         body.addView(buildQuickActions(),topMargin(dp(6)));
         body.addView(text("修改配置后，请彻底结束目标 App 进程再打开；取消配置不会擅自移除 LSPosed 作用域。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(12)));
         return s;
+    }
+    private void openOfficialRelease(String url){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+        catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"没有可用浏览器，请手动打开 GitHub 发布页。",Toast.LENGTH_LONG).show();}
+    }
+    private void checkForUpdate(){
+        if(updateChecking||isFinishing()||isDestroyed())return;
+        String local=getVersion(getPackageName());
+        if(local==null||!local.startsWith("v")){
+            Toast.makeText(this,"无法读取当前版本",Toast.LENGTH_SHORT).show();return;
+        }
+        final String installed=local.substring(1);
+        updateChecking=true;updateEntry.root.setEnabled(false);
+        updateEntry.detail.setText("正在检查正式版本…");
+        UPDATE_WORK.execute(()->{
+            UpdateChecker.Release release=null;Exception error=null;
+            try{release=UpdateChecker.check();UpdatePolicy.compare(release.version,installed);}
+            catch(Exception e){error=e;}
+            final UpdateChecker.Release result=release;final Exception failure=error;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                updateChecking=false;updateEntry.root.setEnabled(true);
+                if(failure!=null){
+                    updateEntry.detail.setText("检查失败 · 点击重试");
+                    String reason=failure instanceof java.io.IOException&&failure.getMessage()!=null&&
+                            !failure.getMessage().isEmpty()?failure.getMessage():"版本信息校验失败";
+                    if(failure instanceof java.net.SocketTimeoutException)reason="网络连接超时";
+                    if(failure instanceof java.net.UnknownHostException)reason="无法连接 GitHub，请检查网络";
+                    new AlertDialog.Builder(this).setTitle("检查更新失败")
+                            .setMessage(reason+"\n\n未确认最新版本。你也可以直接打开 GitHub 发布页。")
+                            .setNegativeButton("关闭",null).setPositiveButton("发布页",(d,w)->openOfficialRelease(UpdatePolicy.RELEASES)).show();
+                    return;
+                }
+                int order=UpdatePolicy.compare(result.version,installed);
+                updateEntry.detail.setText(order>0?"发现新版本 "+result.tag:order==0?"已是最新正式版 "+result.tag:"当前版本高于最新正式版 "+result.tag);
+                String message="当前版本：v"+installed+"\n最新正式版："+result.tag;
+                if(order>0){
+                    if(!result.notes.isEmpty())message+="\n\n更新说明\n"+result.notes;
+                    new AlertDialog.Builder(this).setTitle("发现新版本 "+result.tag).setMessage(message)
+                            .setNegativeButton("稍后",null).setPositiveButton("官方下载",(d,w)->openOfficialRelease(result.page)).show();
+                }else{
+                    new AlertDialog.Builder(this).setTitle(order==0?"已是最新版本":"当前为较新版本")
+                            .setMessage(message).setNegativeButton("关闭",null)
+                            .setPositiveButton("发布说明",(d,w)->openOfficialRelease(result.page)).show();
+                }
+            });
+        });
     }
     private void chooseConfigBackup(boolean export){
         if(backupBusy)return;
