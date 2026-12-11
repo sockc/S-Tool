@@ -18,32 +18,14 @@ import android.widget.TextView;
 
 /** Shared native UI primitives. No feature state, Hook configuration or root operations. */
 final class ToolUi {
-    static final int BG=0xfff1f6fd, SURFACE=0xffffffff, TEXT=0xff142339,
-            MUTED=0xff676d78, ACCENT=0xff1667ee, SUCCESS=0xff1a8056,
-            WARNING=0xff995b00, DANGER=0xffb42318, TINT=0xffeaf2ff,
-            OUTLINE=0xffe3e9f0, SELECTED=0xffe5efff;
-    static final int PAGE_PADDING=16, CARD_RADIUS=14, ROW_ICON=36, ROW_MIN=56;
+    static final int BG=UiPalette.BG,SURFACE=UiPalette.SURFACE,TEXT=UiPalette.TEXT,
+            MUTED=UiPalette.MUTED,ACCENT=UiPalette.ACCENT,SUCCESS=UiPalette.SUCCESS,
+            WARNING=UiPalette.WARNING,DANGER=UiPalette.DANGER,TINT=UiPalette.TINT,
+            OUTLINE=UiPalette.OUTLINE,SELECTED=UiPalette.SELECTED;
+    static final int PAGE_PADDING=16,CARD_RADIUS=14,ROW_ICON=36,ROW_MIN=56;
     private ToolUi(){}
     static boolean dark(Context c){return c instanceof ToolActivity&&((ToolActivity)c).isDarkAppearance();}
-    static int color(Context c,int token){
-        if(!dark(c))return token;
-        switch(token){
-            case BG:return 0xff101720;
-            case SURFACE:return 0xff1a2533;
-            case TEXT:return 0xffe8eef7;
-            case MUTED:return 0xffa7b4c6;
-            case ACCENT:return 0xff8ab7ff;
-            case SUCCESS:return 0xff64d6a0;
-            case WARNING:return 0xffffc478;
-            case DANGER:return 0xffffa29b;
-            case TINT:return 0xff24354a;
-            case OUTLINE:return 0xff344357;
-            case SELECTED:return 0xff2b405b;
-            case 0xfff8f9fb:return 0xff212c39;
-            case 0xfffff1ef:return 0xff482a2b;
-            default:return token;
-        }
-    }
+    static int color(Context c,int token){return UiPalette.resolve(dark(c),token);}
     static int dp(Context c,int value){return Math.round(value*c.getResources().getDisplayMetrics().density);}
     static GradientDrawable rounded(Context c,int color,int radius){
         GradientDrawable d=new GradientDrawable();d.setColor(color(c,color));d.setCornerRadius(dp(c,radius));return d;
@@ -52,7 +34,7 @@ final class ToolUi {
         GradientDrawable d=rounded(c,SURFACE,CARD_RADIUS);d.setStroke(dp(c,1),color(c,OUTLINE));return d;
     }
     static RippleDrawable ripple(Context c,int color,int radius){
-        return new RippleDrawable(ColorStateList.valueOf(dark(c)?0x338ab7ff:0x201667ee),rounded(c,color,radius),rounded(c,Color.WHITE,radius));
+        return new RippleDrawable(ColorStateList.valueOf(dark(c)?0x338ab7ff:0x20145fdb),rounded(c,color,radius),rounded(c,Color.WHITE,radius));
     }
     static void window(Activity a){
         a.getWindow().setStatusBarColor(color(a,SURFACE));
@@ -101,7 +83,7 @@ final class ToolUi {
     static GradientDrawable navigationSurface(Context c){
         GradientDrawable d=rounded(c,SURFACE,0);
         d.setCornerRadii(new float[]{dp(c,16),dp(c,16),dp(c,16),dp(c,16),0,0,0,0});
-        d.setStroke(dp(c,1),OUTLINE);return d;
+        d.setStroke(dp(c,1),color(c,OUTLINE));return d;
     }
     static void navSelection(Context c,LinearLayout item,ImageView icon,TextView label,String glyph,boolean selected){
         int color=color(c,selected?ACCENT:MUTED);
@@ -121,7 +103,7 @@ final class ToolUi {
         button.setAllCaps(false);button.setTextSize(13);
         button.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},
                 new int[]{color(c,MUTED),color}));
-        button.setBackground(ripple(c,danger?0xfffff1ef:TINT,11));
+        button.setBackground(ripple(c,danger?UiPalette.DANGER_BG:TINT,11));
         button.setMinHeight(dp(c,48));button.setMinimumHeight(dp(c,48));
         button.setPadding(dp(c,8),dp(c,6),dp(c,8),dp(c,6));
     }
