@@ -42,11 +42,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends ToolActivity {
 
-    private static final int COLOR_BG=ToolUi.BG, COLOR_CARD=ToolUi.SURFACE,
-            COLOR_TEXT=ToolUi.TEXT, COLOR_SUBTEXT=ToolUi.MUTED, COLOR_ACCENT=ToolUi.ACCENT,
-            COLOR_OK=ToolUi.SUCCESS, COLOR_WARN=ToolUi.WARNING, COLOR_SUBCARD=0xfff8f9fb;
+    private int COLOR_BG,COLOR_CARD,COLOR_TEXT,COLOR_SUBTEXT,COLOR_ACCENT,COLOR_OK,COLOR_WARN,COLOR_SUBCARD;
+
+    private void applyPalette(){
+        COLOR_BG=ToolUi.color(this,ToolUi.BG);COLOR_CARD=ToolUi.color(this,ToolUi.SURFACE);
+        COLOR_TEXT=ToolUi.color(this,ToolUi.TEXT);COLOR_SUBTEXT=ToolUi.color(this,ToolUi.MUTED);
+        COLOR_ACCENT=ToolUi.color(this,ToolUi.ACCENT);COLOR_OK=ToolUi.color(this,ToolUi.SUCCESS);
+        COLOR_WARN=ToolUi.color(this,ToolUi.WARNING);COLOR_SUBCARD=ToolUi.color(this,0xfff8f9fb);
+    }
 
     private SharedPreferences preferences;
     private boolean crossProcessAvailable;
@@ -110,6 +115,7 @@ public final class MainActivity extends Activity {
     ) {
         super.onCreate(savedInstanceState);
 
+        applyPalette();
         ToolUi.window(this);
 
         ScopeServiceBridge.initialize();
@@ -189,7 +195,7 @@ public final class MainActivity extends Activity {
         for(int i=0;i<4;i++){boolean on=i==index;pages[i].setVisibility(on?View.VISIBLE:View.GONE);ToolUi.navSelection(this,navItems[i],navIcons[i],navLabels[i],navGlyphs[i],on);}
         if(uiBuilt)refreshSummary();
     }
-    private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    private GradientDrawable rounded(int color,int radius){return ToolUi.rounded(this,color,radius);}
     private GradientDrawable gradient(int start,int end,int radius){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{start,end});d.setCornerRadius(dp(radius));return d;}
     private ScrollView pageScroll(){ScrollView s=new ScrollView(this);s.setFillViewport(true);s.setClipToPadding(false);s.setVerticalScrollBarEnabled(false);return s;}
     private LinearLayout pageBody(ScrollView s){LinearLayout b=vertical();b.setPadding(dp(ToolUi.PAGE_PADDING),dp(12),dp(ToolUi.PAGE_PADDING),dp(18));s.addView(b,new ScrollView.LayoutParams(-1,-2));return b;}
@@ -201,7 +207,7 @@ public final class MainActivity extends Activity {
         if(right!=null)r.addView(smallAction(right,click));
         return r;
     }
-    private ImageView iconAction(String glyph,String description,Runnable run){ImageView v=new ImageView(this);v.setImageDrawable(new HomeGlyph(glyph,COLOR_TEXT));v.setPadding(dp(10),dp(10),dp(10),dp(10));v.setBackground(rounded(Color.WHITE,13));v.setContentDescription(description);v.setFocusable(true);v.setLayoutParams(new LinearLayout.LayoutParams(dp(42),dp(42)));v.setOnClickListener(w->run.run());return v;}
+    private ImageView iconAction(String glyph,String description,Runnable run){ImageView v=new ImageView(this);v.setImageDrawable(new HomeGlyph(glyph,COLOR_TEXT));v.setPadding(dp(10),dp(10),dp(10),dp(10));v.setBackground(rounded(COLOR_CARD,13));v.setContentDescription(description);v.setFocusable(true);v.setLayoutParams(new LinearLayout.LayoutParams(dp(42),dp(42)));v.setOnClickListener(w->run.run());return v;}
     private View header(){
         LinearLayout h=row();ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_launcher);h.addView(logo,new LinearLayout.LayoutParams(dp(42),dp(42)));
         LinearLayout copy=vertical();copy.addView(text("S-Tool",25,COLOR_TEXT,Typeface.BOLD));copy.addView(text("广告净化与增强工具",12,COLOR_SUBTEXT,Typeface.NORMAL));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);lp.leftMargin=dp(10);h.addView(copy,lp);
@@ -295,6 +301,13 @@ public final class MainActivity extends Activity {
         ScrollView s=pageScroll();LinearLayout body=pageBody(s);
         body.addView(text("设置",26,COLOR_TEXT,Typeface.BOLD));
         body.addView(text("S-Tool "+getVersion(getPackageName()),13,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));
+        LinearLayout appearance=ToolUi.group(this);
+        String[] modeNames={"跟随系统","浅色模式","深色模式"};
+        ToolUi.addEntry(appearance,linkRow("settings","外观设置",modeNames[ToolActivity.appearance(this)],()->new AlertDialog.Builder(this)
+                .setTitle("外观模式").setSingleChoiceItems(modeNames,ToolActivity.appearance(this),(dialog,which)->{
+                    dialog.dismiss();chooseAppearance(which);
+                }).setNegativeButton("取消",null).show()));
+        body.addView(appearance,topMargin(dp(12)));
         body.addView(heading("通用保护与功能",null,null),topMargin(dp(16)));
         LinearLayout tools=ToolUi.group(this);
         for(String cap:FeatureRegistry.universalCapabilities())
@@ -1569,6 +1582,7 @@ public final class MainActivity extends Activity {
     ) {
         Switch toggle =
                 new Switch(this);
+        ToolUi.styleSwitch(toggle);
 
         toggle.setChecked(checked);
         toggle.setEnabled(
@@ -1905,10 +1919,12 @@ public final class MainActivity extends Activity {
         number.setSingleLine(true);
         number.setInputType(InputType.TYPE_CLASS_PHONE);
         number.setHint("短信号码，例如 106852811933180");
+        ToolUi.styleInput(number);
         fields.addView(number);
         EditText label = new EditText(this);
         label.setSingleLine(true);
         label.setHint("显示名称，留空可删除已有备注");
+        ToolUi.styleInput(label);
         fields.addView(label, topMargin(dp(8)));
 
         new AlertDialog.Builder(this)
