@@ -2,6 +2,9 @@ package com.sockc.unicomhook;
 
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.content.Intent;
+import android.net.Uri;
+import java.io.*;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.text.Editable;
@@ -20,6 +23,8 @@ public final class TemplateActivity extends ToolActivity {
     private boolean bridge;
     private String target,targetLabel;
     private LinearLayout body;
+    private static final int TEMPLATE_EXPORT=8811,TEMPLATE_IMPORT=8812;
+    private boolean fileBusy;
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);ToolUi.window(this);
         store=new TemplateStore(this);
@@ -75,6 +80,79 @@ public final class TemplateActivity extends ToolActivity {
             for(TemplateStore.Template t:templates)ToolUi.addEntry(rows,ToolUi.entry(this,"apps",t.name,t.caps.size()+" 项功能 · 点击查看或管理",()->options(t)).root);
         }catch(Exception e){rows.addView(text("模板读取失败，原数据未覆盖。",13,ToolUi.DANGER,false));}
         add(rows,6);
+        add(ToolUi.heading(this,"模板备份与恢复"),16);
+        LinearLayout backup=ToolUi.group(this);
+        ToolUi.addEntry(backup,ToolUi.entry(this,"export","导出自定义模板","仅包含模板名称和功能选择",()->chooseBackup(true)).root);
+        ToolUi.addEntry(backup,ToolUi.entry(this,"import","导入模板","预览后合并；同名冲突保留本机",()->chooseBackup(false)).root);
+        add(backup,6);
+        add(text("模板文件独立于原有功能配置备份；内置模板无需导出。导入模板不会应用到任何 APP。",12,ToolUi.MUTED,false),8);
+    }
+    private void chooseBackup(boolean export){
+        if(fileBusy)return;
+        Intent intent=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType(export?"text/plain":"*/*");
+        if(export)intent.putExtra(Intent.EXTRA_TITLE,"S-Tool-templates-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date())+".txt");
+        try{startActivityForResult(intent,export?TEMPLATE_EXPORT:TEMPLATE_IMPORT);}
+        catch(Exception e){toast("无法打开系统文件选择器");}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request!=TEMPLATE_EXPORT&&request!=TEMPLATE_IMPORT)return;
+        if(result!=RESULT_OK||data==null||data.getData()==null||fileBusy)return;
+        Uri uri=data.getData();
+        if(!"content".equals(uri.getScheme())){toast("仅支持系统文档 URI");return;}
+        boolean export=request==TEMPLATE_EXPORT;
+        final Map<String,Set<String>> snapshot;
+        try{snapshot=export?store.snapshot():Collections.emptyMap();}
+        catch(Exception e){toast("无法读取本机模板");return;}
+        fileBusy=true;
+        new Thread(()->{
+            Map<String,Set<String>> imported=null;String error=null;
+            try{
+                if(export){
+                    byte[] bytes=TemplateBackupPolicy.encode(snapshot);
+                    try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                        if(out==null)throw new IOException("无法打开文件");
+                        out.write(bytes);out.flush();
+                    }
+                }else{
+                    try(InputStream in=getContentResolver().openInputStream(uri)){
+                        if(in==null)throw new IOException("无法打开文件");
+                        ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;
+                        while((n=in.read(buffer))!=-1){
+                            if(n==0||out.size()+n>TemplateBackupPolicy.MAX_BYTES)throw new IOException("文件过大或读取异常");
+                            out.write(buffer,0,n);
+                        }
+                        imported=TemplateBackupPolicy.decode(out.toByteArray());
+                    }
+                }
+            }catch(Exception e){error=e instanceof IllegalArgumentException?e.getMessage():"模板文件读写失败";}
+            final String failure=error;final Map<String,Set<String>> loaded=imported;
+            runOnUiThread(()->{
+                fileBusy=false;if(isFinishing()||isDestroyed())return;
+                if(failure!=null){toast(failure);return;}
+                if(export)toast("已导出 "+snapshot.size()+" 个自定义模板");
+                else previewImport(loaded);
+            });
+        },"S-Tool-TemplateBackup").start();
+    }
+    private void previewImport(Map<String,Set<String>> imported){
+        try{
+            TemplateBackupPolicy.Plan plan=TemplateBackupPolicy.merge(store.snapshot(),imported);
+            StringBuilder message=new StringBuilder("文件包含 ").append(imported.size()).append(" 个模板。\n新增 ").append(plan.additions.size())
+                    .append(" · 相同跳过 ").append(plan.identical.size()).append(" · 同名冲突 ").append(plan.conflicts.size()).append("\n");
+            for(Map.Entry<String,Set<String>> row:plan.additions.entrySet())
+                message.append("\n新增：").append(row.getKey()).append("（").append(row.getValue().size()).append(" 项）");
+            for(String name:plan.identical)message.append("\n跳过相同：").append(name);
+            for(String name:plan.conflicts)message.append("\n保留本机：").append(name).append("（同名不同配置）");
+            message.append("\n\n导入不会覆盖本机模板，也不会应用到任何 APP。");
+            AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("导入模板预览").setMessage(message.toString()).setNegativeButton("关闭",null);
+            if(!plan.additions.isEmpty())dialog.setPositiveButton("确认导入",(d,w)->{
+                try{int count=store.merge(imported,plan);render();toast("已导入 "+count+" 个模板");}
+                catch(Exception e){toast("导入失败："+e.getMessage());}
+            });
+            dialog.show();
+        }catch(Exception e){toast("无法导入："+e.getMessage());}
     }
     private void builtinOptions(String name,Set<String> caps){
         new AlertDialog.Builder(this).setTitle(name).setItems(new String[]{target==null?"选择应用并批量应用":"应用到 "+targetLabel,"另存为自定义模板"},(d,w)->{
