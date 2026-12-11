@@ -124,6 +124,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/FirewallPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/RootCommandRunner.java'),
             file('src/main/java/com/sockc/unicomhook/FirewallUiPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/UpdatePolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -323,3 +324,11 @@ def firewallUiVerify = tasks.register('verifyFirewallUiPolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.FirewallUiPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn firewallUiVerify }
+
+// Stable version comparison and trusted release identity, no network required.
+def updatePolicyVerify = tasks.register('verifyUpdatePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.UpdatePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn updatePolicyVerify }
