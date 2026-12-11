@@ -26,9 +26,9 @@ final class TemplateStore {
             JSONObject row=data.getJSONObject(i);
             String id=row.getString("id");UUID.fromString(id);
             JSONArray a=row.getJSONArray("caps");Set<String> caps=new LinkedHashSet<>();
-            for(int j=0;j<a.length();j++)caps.add(a.getString(j));
+            for(int j=0;j<a.length();j++)if(!caps.add(a.getString(j)))throw new IllegalStateException("模板功能重复");
             Template t=new Template(id,row.getString("name"),caps);
-            if(!ids.add(t.id)||!names.add(t.name.toLowerCase(Locale.ROOT)))throw new IllegalStateException("模板记录重复");
+            if(!ids.add(t.id)||!names.add(TemplatePolicy.nameKey(t.name)))throw new IllegalStateException("模板记录重复");
             out.add(t);
         }
         return out;
@@ -39,7 +39,7 @@ final class TemplateStore {
         for(int i=0;i<rows.size();i++){
             Template t=rows.get(i);
             if(t.id.equals(actual))index=i;
-            else if(t.name.equalsIgnoreCase(next.name))throw new IllegalArgumentException("模板名称已存在");
+            else if(TemplatePolicy.nameKey(t.name).equals(TemplatePolicy.nameKey(next.name)))throw new IllegalArgumentException("模板名称已存在");
         }
         if(id!=null&&index<0)throw new IllegalStateException("模板已不存在");
         if(index>=0)rows.set(index,next);
