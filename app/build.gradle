@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1800
-        versionName "1.8.0"
+        versionCode 1801
+        versionName "1.8.1"
     }
 
     buildTypes {
@@ -126,6 +126,8 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/FirewallUiPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/UpdatePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/UiPalette.java'),
+            file('src/main/java/com/sockc/unicomhook/TemplatePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/TemplateBackupPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -341,3 +343,19 @@ def uiPaletteVerify = tasks.register('verifyUiPalette', JavaExec) {
     mainClass.set('com.sockc.unicomhook.UiPaletteTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn uiPaletteVerify }
+
+// Local configuration template policy must never write global or other-app keys.
+def templatePolicyVerify = tasks.register('verifyTemplatePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.TemplatePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn templatePolicyVerify }
+
+// Portable template file validation and non-overwriting import regression.
+def templateBackupVerify = tasks.register('verifyTemplateBackupPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.TemplateBackupPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn templateBackupVerify }
