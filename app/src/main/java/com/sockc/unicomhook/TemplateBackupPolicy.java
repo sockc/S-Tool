@@ -14,7 +14,7 @@ final class TemplateBackupPolicy {
         Map<String,Set<String>> result=new LinkedHashMap<>();Set<String> names=new HashSet<>();
         for(Map.Entry<String,? extends Collection<String>> row:rows.entrySet()){
             String name=TemplatePolicy.name(row.getKey());
-            if(!name.equals(row.getKey())||!names.add(name.toLowerCase(Locale.ROOT)))
+            if(!name.equals(row.getKey())||!names.add(TemplatePolicy.nameKey(name)))
                 throw new IllegalArgumentException("模板名称重复或无效");
             result.put(name,Collections.unmodifiableSet(TemplatePolicy.validate(row.getValue())));
         }
@@ -64,10 +64,10 @@ final class TemplateBackupPolicy {
     static Plan merge(Map<String,? extends Collection<String>> local,Map<String,? extends Collection<String>> imported){
         Map<String,Set<String>> current=validated(local),incoming=validated(imported);
         Map<String,Set<String>> index=new HashMap<>();
-        for(Map.Entry<String,Set<String>> row:current.entrySet())index.put(row.getKey().toLowerCase(Locale.ROOT),row.getValue());
+        for(Map.Entry<String,Set<String>> row:current.entrySet())index.put(TemplatePolicy.nameKey(row.getKey()),row.getValue());
         Map<String,Set<String>> add=new LinkedHashMap<>();Set<String> same=new LinkedHashSet<>(),conflicts=new LinkedHashSet<>();
         for(Map.Entry<String,Set<String>> row:incoming.entrySet()){
-            Set<String> old=index.get(row.getKey().toLowerCase(Locale.ROOT));
+            Set<String> old=index.get(TemplatePolicy.nameKey(row.getKey()));
             if(old==null)add.put(row.getKey(),row.getValue());
             else if(old.equals(row.getValue()))same.add(row.getKey());
             else conflicts.add(row.getKey());
