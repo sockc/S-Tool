@@ -51,6 +51,21 @@ final class TemplateStore {
         if(!rows.removeIf(t->t.id.equals(id)))throw new IllegalStateException("模板已不存在");
         write(rows);
     }
+    Map<String,Set<String>> snapshot() throws Exception {return snapshot(read());}
+    private static Map<String,Set<String>> snapshot(List<Template> rows){
+        Map<String,Set<String>> result=new LinkedHashMap<>();
+        for(Template t:rows)result.put(t.name,t.caps);
+        return result;
+    }
+    int merge(Map<String,Set<String>> imported,TemplateBackupPolicy.Plan expected) throws Exception {
+        List<Template> rows=read();
+        TemplateBackupPolicy.Plan current=TemplateBackupPolicy.merge(snapshot(rows),imported);
+        if(!current.sameAs(expected))throw new IllegalStateException("本机模板已变化，请重新预览");
+        if(current.additions.isEmpty())return 0;
+        for(Map.Entry<String,Set<String>> row:current.additions.entrySet())
+            rows.add(new Template(UUID.randomUUID().toString(),row.getKey(),row.getValue()));
+        write(rows);return current.additions.size();
+    }
     private void write(List<Template> rows) throws Exception {
         JSONArray data=new JSONArray();
         for(Template t:rows){
