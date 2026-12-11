@@ -294,6 +294,7 @@ public final class MainActivity extends ToolActivity {
         body.addView(showSystemApps);
         LinearLayout actions=ToolUi.group(this);
         ToolUi.addEntry(actions,linkRow("shield","批量普通去广告","统一管理普通广告功能",()->openBatchAds()));
+        ToolUi.addEntry(actions,linkRow("apps","批量应用模板","选择内置或自定义模板",()->startActivity(new Intent(this,TemplateActivity.class))));
         body.addView(actions);
         firewallListAction=smallAction("核对断网规则",()->checkFirewallList());
         body.addView(firewallListAction,topMargin(dp(5)));updateAppFilters();
