@@ -21,7 +21,7 @@ abstract class ToolActivity extends Activity {
     final boolean isDarkAppearance(){return darkAppearance;}
     @Override protected void onCreate(Bundle state){
         darkAppearance=darkFor(this,appearance(this));
-        setTheme(darkAppearance?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+        setTheme(darkAppearance?R.style.ToolAppearanceDark:R.style.ToolAppearanceLight);
         super.onCreate(state);
     }
     final void chooseAppearance(int mode){
