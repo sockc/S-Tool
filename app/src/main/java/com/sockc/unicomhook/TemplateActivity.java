@@ -2,6 +2,10 @@ package com.sockc.unicomhook;
 
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.View;
@@ -44,7 +48,7 @@ public final class TemplateActivity extends ToolActivity {
         TextView back=text("‹ 返回",15,ToolUi.ACCENT,true);back.setMinHeight(dp(48));back.setGravity(android.view.Gravity.CENTER_VERTICAL);
         back.setOnClickListener(v->finish());back.setFocusable(true);add(back,0);
         add(text("配置模板",25,ToolUi.TEXT,true),4);
-        add(text(target==null?"管理本机模板 · 在应用详情中应用":"当前应用："+targetLabel+" · "+target,13,ToolUi.MUTED,false),4);
+        add(text(target==null?"管理本机模板 · 批量应用到多个 APP":"当前应用："+targetLabel+" · "+target,13,ToolUi.MUTED,false),4);
         LinearLayout actions=ToolUi.group(this);
         ToolUi.addEntry(actions,ToolUi.entry(this,"settings","新建自定义模板","选择要启用的通用广告与隐私功能",()->edit(null,Collections.emptySet(),"")).root);
         if(target!=null)ToolUi.addEntry(actions,ToolUi.entry(this,"export","保存当前应用配置","仅保存已选择的模板支持项目",()->{
@@ -54,6 +58,13 @@ public final class TemplateActivity extends ToolActivity {
         }).root);
         add(actions,12);
         add(text("应用模板只补充启用项，不关闭原有功能，不修改全局开关、Scope、断网或专项配置。全局关闭的项目只保存选择，不会立即生效。",12,ToolUi.MUTED,false),10);
+        add(ToolUi.heading(this,"内置模板"),16);
+        LinearLayout builtins=ToolUi.group(this);
+        for(Map.Entry<String,Set<String>> entry:TemplatePolicy.builtIns().entrySet()){
+            final String name=entry.getKey();final Set<String> caps=entry.getValue();
+            ToolUi.addEntry(builtins,ToolUi.entry(this,"shield",name,caps.size()+" 项功能 · 点击应用或另存",()->builtinOptions(name,caps)).root);
+        }
+        add(builtins,6);
         add(ToolUi.heading(this,"我的模板"),16);
         LinearLayout rows=ToolUi.group(this);
         try{
@@ -65,11 +76,16 @@ public final class TemplateActivity extends ToolActivity {
         }catch(Exception e){rows.addView(text("模板读取失败，原数据未覆盖。",13,ToolUi.DANGER,false));}
         add(rows,6);
     }
+    private void builtinOptions(String name,Set<String> caps){
+        new AlertDialog.Builder(this).setTitle(name).setItems(new String[]{target==null?"选择应用并批量应用":"应用到 "+targetLabel,"另存为自定义模板"},(d,w)->{
+            if(w==0)startApply(null,name,caps);else edit(null,caps,name+"（自定义）");
+        }).setNegativeButton("取消",null).show();
+    }
     private void options(TemplateStore.Template t){
-        String[] options=target==null?new String[]{"查看 / 编辑","删除模板"}:new String[]{"应用到 "+targetLabel,"查看 / 编辑","删除模板"};
+        String[] options={target==null?"选择应用并批量应用":"应用到 "+targetLabel,"查看 / 编辑","删除模板"};
         new AlertDialog.Builder(this).setTitle(t.name).setItems(options,(d,w)->{
-            if(target!=null&&w==0){preview(t);return;}
-            if(w==(target==null?0:1))edit(t.id,t.caps,t.name);
+            if(w==0){startApply(t.id,t.name,t.caps);return;}
+            if(w==1)edit(t.id,t.caps,t.name);
             else new AlertDialog.Builder(this).setTitle("删除模板？").setMessage("仅删除模板，不改变已经应用到其他 APP 的配置。")
                     .setNegativeButton("取消",null).setPositiveButton("删除",(dialog,which)->{
                         try{store.delete(t.id);render();}catch(Exception e){toast("删除失败："+e.getMessage());}
@@ -93,36 +109,131 @@ public final class TemplateActivity extends ToolActivity {
                     }));dialog.show();
                 }).show();
     }
-    private void preview(TemplateStore.Template t){
-        if(!bridge||!ConfigProvider.isAvailable(this)){toast("配置桥不可用，无法应用模板");return;}
-        if(!installed()){toast("目标应用已不存在");return;}
-        TemplatePolicy.Preview p=TemplatePolicy.preview(features.getAll(),target,t.caps);
-        StringBuilder message=new StringBuilder("目标：").append(targetLabel).append("\n模板：").append(t.name).append("\n\n");
-        for(String cap:t.caps){
-            String key=FeatureRegistry.universalAppKey(cap,target);
-            message.append(p.changes.containsKey(key)?"新增选择 · ":"已选择 · ").append(FeatureRegistry.universalCapabilityTitle(cap));
-            if(p.pendingGlobal.contains(cap))message.append("（全局关闭）");
-            message.append("\n");
+    private static final class Target {
+        final String pkg,label;final int uid;final long installedAt;
+        Target(PackageInfo info,String label){
+            pkg=info.packageName;this.label=label;uid=info.applicationInfo.uid;installedAt=info.firstInstallTime;
         }
-        message.append("\n仅新增 ").append(p.changes.size()).append(" 项逐应用选择；不修改全局、Scope 或现有其他配置。");
-        if(!p.pendingGlobal.isEmpty())message.append("\n全局关闭的项目不会立即生效。");
-        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("应用模板预览").setMessage(message.toString()).setNegativeButton("关闭",null);
-        if(!p.changes.isEmpty())dialog.setPositiveButton("确认应用",(d,w)->apply(t,p));
+        boolean same(Target other){return other!=null&&pkg.equals(other.pkg)&&uid==other.uid&&installedAt==other.installedAt;}
+    }
+    private Target resolveTarget(String pkg,boolean thirdPartyOnly){
+        if(!TemplatePolicy.eligible(pkg)||pkg.equals(getPackageName()))return null;
+        try{
+            PackageInfo info=getPackageManager().getPackageInfo(pkg,0);
+            ApplicationInfo app=info.applicationInfo;
+            if(app==null||thirdPartyOnly&&(app.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0)return null;
+            return new Target(info,app.loadLabel(getPackageManager()).toString());
+        }catch(Exception e){return null;}
+    }
+    private List<Target> candidates(){
+        List<Target> out=new ArrayList<>();
+        for(ApplicationInfo app:getPackageManager().getInstalledApplications(0)){
+            Target item=resolveTarget(app.packageName,true);if(item!=null)out.add(item);
+        }
+        java.text.Collator collator=java.text.Collator.getInstance(Locale.SIMPLIFIED_CHINESE);
+        out.sort((a,b)->{int order=collator.compare(a.label,b.label);return order!=0?order:a.pkg.compareTo(b.pkg);});
+        return out;
+    }
+    private boolean available(){return bridge&&ConfigProvider.isAvailable(this);}
+    private void startApply(String id,String name,Set<String> caps){
+        if(!available()){toast("配置桥不可用，无法应用模板");return;}
+        if(target!=null){
+            Target item=resolveTarget(target,false);
+            if(item==null){toast("目标应用已不存在");return;}
+            preview(id,name,caps,Collections.singletonList(item));return;
+        }
+        selectApps(id,name,caps);
+    }
+    private void selectApps(String id,String name,Set<String> caps){
+        List<Target> all=candidates();
+        if(all.isEmpty()){toast("没有可批量设置的第三方应用");return;}
+        Set<String> picked=new LinkedHashSet<>();
+        LinearLayout content=ToolUi.column(this);content.setPadding(dp(16),dp(8),dp(16),dp(4));
+        EditText search=new EditText(this);search.setSingleLine(true);search.setHint("搜索应用名称或包名");ToolUi.styleInput(search);content.addView(search);
+        TextView count=text("",13,ToolUi.MUTED,false);content.addView(count);
+        ListView list=new ListView(this);list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        content.addView(list,new LinearLayout.LayoutParams(-1,dp(320)));
+        List<Target> visible=new ArrayList<>();
+        Runnable render=()->{
+            String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            visible.clear();List<String> labels=new ArrayList<>();
+            for(Target item:all)if(item.label.toLowerCase(Locale.ROOT).contains(q)||item.pkg.toLowerCase(Locale.ROOT).contains(q)){
+                visible.add(item);labels.add(item.label+" · "+item.pkg);
+            }
+            list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_multiple_choice,labels));
+            list.clearChoices();
+            for(int i=0;i<visible.size();i++)list.setItemChecked(i,picked.contains(visible.get(i).pkg));
+            count.setText("已选择 "+picked.size()+" / "+TemplatePolicy.MAX_TARGETS+" 个 · 当前显示 "+visible.size()+" 个");
+        };
+        list.setOnItemClickListener((parent,view,position,rowId)->{
+            String pkg=visible.get(position).pkg;
+            if(list.isItemChecked(position)){
+                if(picked.size()>=TemplatePolicy.MAX_TARGETS){list.setItemChecked(position,false);toast("最多选择 "+TemplatePolicy.MAX_TARGETS+" 个应用");}
+                else picked.add(pkg);
+            }else picked.remove(pkg);
+            count.setText("已选择 "+picked.size()+" / "+TemplatePolicy.MAX_TARGETS+" 个 · 当前显示 "+visible.size()+" 个");
+        });
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){render.run();}
+            public void afterTextChanged(Editable e){}
+        });
+        render.run();
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("选择应用 · "+name).setView(content)
+                .setNegativeButton("取消",null).setPositiveButton("预览",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(picked.isEmpty()){toast("请至少选择一个应用");return;}
+            List<Target> chosen=new ArrayList<>();for(Target item:all)if(picked.contains(item.pkg))chosen.add(item);
+            dialog.dismiss();preview(id,name,caps,chosen);
+        }));
         dialog.show();
     }
-    private void apply(TemplateStore.Template t,TemplatePolicy.Preview expected){
+    private TemplatePolicy.BatchPreview plan(List<Target> targets,Set<String> caps){
+        List<String> packages=new ArrayList<>();Set<String> installed=new HashSet<>();
+        for(Target item:targets){
+            if(!item.same(resolveTarget(item.pkg,target==null)))throw new IllegalStateException("目标应用已卸载、重装或状态改变，请重新选择");
+            packages.add(item.pkg);installed.add(item.pkg);
+        }
+        return TemplatePolicy.batch(features.getAll(),packages,installed,caps);
+    }
+    private void preview(String id,String name,Set<String> caps,List<Target> targets){
+        if(!available()){toast("配置桥不可用");return;}
         try{
-            if(!installed()||!bridge||!ConfigProvider.isAvailable(this))throw new IllegalStateException("应用或配置桥状态已改变");
-            TemplateStore.Template latest=null;
-            for(TemplateStore.Template row:store.read())if(row.id.equals(t.id))latest=row;
-            if(latest==null||!latest.caps.equals(t.caps))throw new IllegalStateException("模板已改变，请重新预览");
-            TemplatePolicy.Preview now=TemplatePolicy.preview(features.getAll(),target,t.caps);
-            if(!now.changes.equals(expected.changes)||!now.pendingGlobal.equals(expected.pendingGlobal))
-                throw new IllegalStateException("应用配置已改变，请重新预览");
+            TemplatePolicy.BatchPreview p=plan(targets,caps);
+            StringBuilder message=new StringBuilder("模板：").append(name).append("\n目标：").append(targets.size()).append(" 个应用")
+                    .append("\n需修改 ").append(p.changedApps).append(" 个应用 · 新增 ").append(p.changes.size()).append(" 项选择")
+                    .append("\n全局关闭的选择：").append(p.pendingCount).append(" 项（不会立即生效）\n\n模板功能：\n");
+            for(String cap:caps)message.append("· ").append(FeatureRegistry.universalCapabilityTitle(cap)).append("\n");
+            message.append("\n逐应用预览：\n");
+            for(Target item:targets){
+                TemplatePolicy.Preview a=p.apps.get(item.pkg);
+                message.append(item.label).append(" · ").append(item.pkg).append("\n新增 ").append(a.changes.size())
+                        .append(" 项，已选 ").append(caps.size()-a.changes.size()).append(" 项");
+                if(!a.pendingGlobal.isEmpty())message.append("，全局关闭 ").append(a.pendingGlobal.size()).append(" 项");
+                message.append("\n");
+            }
+            message.append("\n只新增逐应用选择，不修改其他配置、全局开关、Scope 或断网规则。");
+            AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("应用模板预览").setMessage(message.toString()).setNegativeButton("关闭",null);
+            if(!p.changes.isEmpty())dialog.setPositiveButton("确认应用",(d,w)->apply(id,name,caps,targets,p));
+            dialog.show();
+        }catch(Exception e){toast("无法预览："+e.getMessage());}
+    }
+    private void apply(String id,String name,Set<String> caps,List<Target> targets,TemplatePolicy.BatchPreview expected){
+        try{
+            if(!available())throw new IllegalStateException("配置桥状态已改变");
+            if(id!=null){
+                TemplateStore.Template latest=null;
+                for(TemplateStore.Template row:store.read())if(row.id.equals(id))latest=row;
+                if(latest==null||!latest.name.equals(name)||!latest.caps.equals(caps))throw new IllegalStateException("模板已改变，请重新预览");
+            }else if(!caps.equals(TemplatePolicy.builtIns().get(name)))throw new IllegalStateException("内置模板已改变");
+            TemplatePolicy.BatchPreview now=plan(targets,caps);
+            if(!now.sameAs(expected))throw new IllegalStateException("应用配置已改变，请重新预览");
             SharedPreferences.Editor editor=features.edit();
             for(Map.Entry<String,Boolean> entry:now.changes.entrySet())editor.putBoolean(entry.getKey(),entry.getValue());
             if(!editor.putLong(FeaturePrefs.KEY_LAST_CHANGED_AT,System.currentTimeMillis()).commit())throw new IllegalStateException("配置保存失败");
-            toast("已新增 "+now.changes.size()+" 项选择；请在应用详情检查 Scope 并重启目标 APP");
+            new AlertDialog.Builder(this).setTitle("模板已应用")
+                    .setMessage("已为 "+now.changedApps+" 个应用新增 "+now.changes.size()+" 项选择。\n全局关闭项目："+now.pendingCount+" 项。\n请检查目标应用的 Scope 授权并重启；配置保存不代表 Hook 已生效。")
+                    .setPositiveButton("完成",null).show();
         }catch(Exception e){toast("应用失败："+e.getMessage());}
     }
 }
