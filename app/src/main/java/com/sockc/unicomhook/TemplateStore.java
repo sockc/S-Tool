@@ -1,0 +1,62 @@
+package com.sockc.unicomhook;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.*;
+
+/** Separate local store; never part of the cross-process Hook configuration. */
+final class TemplateStore {
+    static final class Template {
+        final String id,name;
+        final Set<String> caps;
+        Template(String id,String name,Collection<String> caps){
+            this.id=id;this.name=TemplatePolicy.name(name);
+            this.caps=Collections.unmodifiableSet(TemplatePolicy.validate(caps));
+        }
+    }
+    private final SharedPreferences prefs;
+    TemplateStore(Context c){prefs=c.getSharedPreferences("s_tool_templates",Context.MODE_PRIVATE);}
+    List<Template> read() throws Exception {
+        JSONArray data=new JSONArray(prefs.getString("templates","[]"));
+        if(data.length()>TemplatePolicy.MAX_TEMPLATES)throw new IllegalStateException("模板数量异常");
+        List<Template> out=new ArrayList<>();Set<String> ids=new HashSet<>(),names=new HashSet<>();
+        for(int i=0;i<data.length();i++){
+            JSONObject row=data.getJSONObject(i);
+            String id=row.getString("id");UUID.fromString(id);
+            JSONArray a=row.getJSONArray("caps");Set<String> caps=new LinkedHashSet<>();
+            for(int j=0;j<a.length();j++)caps.add(a.getString(j));
+            Template t=new Template(id,row.getString("name"),caps);
+            if(!ids.add(t.id)||!names.add(t.name.toLowerCase(Locale.ROOT)))throw new IllegalStateException("模板记录重复");
+            out.add(t);
+        }
+        return out;
+    }
+    void save(String id,String name,Collection<String> caps) throws Exception {
+        List<Template> rows=read();String actual=id==null?UUID.randomUUID().toString():id;
+        Template next=new Template(actual,name,caps);int index=-1;
+        for(int i=0;i<rows.size();i++){
+            Template t=rows.get(i);
+            if(t.id.equals(actual))index=i;
+            else if(t.name.equalsIgnoreCase(next.name))throw new IllegalArgumentException("模板名称已存在");
+        }
+        if(id!=null&&index<0)throw new IllegalStateException("模板已不存在");
+        if(index>=0)rows.set(index,next);
+        else{if(rows.size()>=TemplatePolicy.MAX_TEMPLATES)throw new IllegalArgumentException("最多保存 40 个模板");rows.add(next);}
+        write(rows);
+    }
+    void delete(String id) throws Exception {
+        List<Template> rows=read();
+        if(!rows.removeIf(t->t.id.equals(id)))throw new IllegalStateException("模板已不存在");
+        write(rows);
+    }
+    private void write(List<Template> rows) throws Exception {
+        JSONArray data=new JSONArray();
+        for(Template t:rows){
+            JSONObject row=new JSONObject();row.put("id",t.id);row.put("name",t.name);
+            row.put("caps",new JSONArray(t.caps));data.put(row);
+        }
+        if(!prefs.edit().putString("templates",data.toString()).commit())throw new IllegalStateException("模板保存失败");
+    }
+}
