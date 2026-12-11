@@ -28,6 +28,7 @@ final class HomeGlyph extends Drawable {
             case "export":line(c,4,13,4,21,20,21,20,13);line(c,12,3,12,16);line(c,7,8,12,3,17,8);break;
             case "import":line(c,4,13,4,21,20,21,20,13);line(c,12,3,12,16);line(c,7,11,12,16,17,11);break;
             case "web":c.drawRoundRect(3,4,21,20,2,2,p);line(c,3,9,21,9);c.drawCircle(12,14,3,p);break;
+            case "update":c.drawArc(4,4,20,20,35,295,false,p);line(c,20,3,20,9,14,9);break;
             default:c.drawCircle(12,12,8,p);
         }c.restore();
     }
