@@ -54,6 +54,25 @@ public final class TemplatePolicyTest {
         reject(()->TemplatePolicy.batch(batchData,Collections.nCopies(51,a),installed,Arrays.asList(cap)));
         reject(()->TemplatePolicy.batch(batchData,Arrays.asList(a,"com.android.systemui"),new HashSet<>(Arrays.asList(a,"com.android.systemui")),Arrays.asList(cap)));
         reject(()->TemplatePolicy.batch(batchData,Arrays.asList(a,b),installed,Arrays.asList("unknown")));
+        check(TemplatePolicy.allowed().size()==14);
+        check(TemplatePolicy.allowed().contains(FeatureRegistry.UNIVERSAL_NOTIFICATION_PROMPT));
+        check(TemplatePolicy.nameKey(" ADS ").equals(TemplatePolicy.nameKey("ads")));
+        reject(()->TemplatePolicy.name("ab"+(char)0x202e+"cd"));
+        reject(()->TemplatePolicy.name("ab"+(char)0x2028+"cd"));
+        reject(()->TemplatePolicy.name("bad"+(char)0xd800));
+        check(TemplatePolicy.name("常用"+new String(Character.toChars(0x1f600))).length()==4);
+        List<String> fifty=new ArrayList<>();
+        for(int i=0;i<50;i++)fifty.add("com.example.app"+i);
+        Set<String> allInstalled=new HashSet<>(fifty);
+        Map<String,Object> blank=new LinkedHashMap<>();
+        for(String feature:TemplatePolicy.allowed())for(String pkg:fifty)
+            blank.put(FeatureRegistry.universalAppKey(feature,pkg),false);
+        TemplatePolicy.BatchPreview limit=TemplatePolicy.batch(blank,fifty,allInstalled,TemplatePolicy.allowed());
+        check(limit.changes.size()==700);
+        check(limit.changedApps==50);
+        for(String key:limit.changes.keySet())check(FeatureRegistry.isUniversalAppKey(key));
+        blank.putAll(limit.changes);
+        check(TemplatePolicy.batch(blank,fifty,allInstalled,TemplatePolicy.allowed()).changes.isEmpty());
         System.out.println("PASS "+count+" template isolation policy cases");
     }
 }
