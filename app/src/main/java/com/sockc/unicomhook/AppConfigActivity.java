@@ -70,6 +70,11 @@ public final class AppConfigActivity extends ToolActivity {
         counts=text("",14,TEXT,true);scope=text("",12,GRAY,false);LinearLayout overview=column();overview.setPadding(dp(10),dp(8),dp(10),dp(8));overview.setBackground(ToolUi.rounded(this,ToolUi.TINT,11));overview.addView(counts);add(overview,scope,4);add(header,overview,10);
         LinearLayout actions=row();scopeAction=button("检查 / 申请 Scope");scopeAction.setOnClickListener(v->requestScope());restart=button("重启应用");restart.setOnClickListener(v->restartApp());
         ToolUi.addPair(actions,scopeAction,restart);add(header,actions,7);add(body,header,8);
+        if(TemplatePolicy.eligible(pkg)){
+            LinearLayout templates=ToolUi.group(this);
+            ToolUi.addEntry(templates,ToolUi.entry(this,"apps","配置模板","保存当前配置 / 应用已有模板",()->startActivity(new Intent(this,TemplateActivity.class).putExtra(TemplateActivity.EXTRA_TARGET,pkg))).root);
+            add(body,templates,8);
+        }
         if(!bridge)add(body,text("配置桥不可用，暂不允许修改 Hook 开关。",13,WARN,true),8);
         List<FeatureRegistry.Feature> features=AppConfigPolicy.dedicated(pkg);
         if(!features.isEmpty()){
