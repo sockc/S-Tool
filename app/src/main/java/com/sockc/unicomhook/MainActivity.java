@@ -332,6 +332,10 @@ public final class MainActivity extends ToolActivity {
             ToolUi.addEntry(privacy,buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
         ToolUi.addEntry(privacy,linkRow("shield","应用断网","独立 Root 防火墙",()->openNetworkFirewall()));
         body.addView(privacy,topMargin(dp(6)));
+        body.addView(heading("配置模板",null,null),topMargin(dp(16)));
+        LinearLayout templates=ToolUi.group(this);
+        ToolUi.addEntry(templates,linkRow("apps","管理配置模板","新建、编辑和复用本机模板",()->startActivity(new Intent(this,TemplateActivity.class))));
+        body.addView(templates,topMargin(dp(6)));
         body.addView(heading("配置备份与恢复",null,null),topMargin(dp(16)));
         LinearLayout backup=ToolUi.group(this);
         ToolUi.addEntry(backup,linkRow("export","导出功能配置","本地备份功能开关与逐 APP 选择",()->chooseConfigBackup(true)));
