@@ -18,9 +18,9 @@ import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class AppConfigActivity extends Activity {
+public final class AppConfigActivity extends ToolActivity {
     static final String EXTRA_PACKAGE="app_package";
-    private static final int BG=ToolUi.BG,TEXT=ToolUi.TEXT,BLUE=ToolUi.ACCENT,GRAY=ToolUi.MUTED,GREEN=ToolUi.SUCCESS,WARN=ToolUi.WARNING;
+    private int BG,TEXT,BLUE,GRAY,GREEN,WARN;
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private String pkg;
     private ApplicationInfo app;
@@ -37,6 +37,8 @@ public final class AppConfigActivity extends Activity {
     private boolean alive(){return !isFinishing()&&!isDestroyed();}
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);
+        BG=ToolUi.color(this,ToolUi.BG);TEXT=ToolUi.color(this,ToolUi.TEXT);BLUE=ToolUi.color(this,ToolUi.ACCENT);
+        GRAY=ToolUi.color(this,ToolUi.MUTED);GREEN=ToolUi.color(this,ToolUi.SUCCESS);WARN=ToolUi.color(this,ToolUi.WARNING);
         pkg=getIntent().getStringExtra(EXTRA_PACKAGE);
         if(!AppConfigPolicy.validPackage(pkg)||pkg.equals(getPackageName())||pkg.equals("com.android.systemui")||pkg.equals("com.android.settings")){finish();return;}
         try{app=getPackageManager().getApplicationInfo(pkg,0);}catch(Exception e){finish();return;}
