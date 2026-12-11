@@ -36,7 +36,7 @@ import java.util.Map;
 import java.util.Set;
 
 public final class AppSelectorActivity
-        extends Activity {
+        extends ToolActivity {
 
     public static final String EXTRA_CAPABILITY_ID =
             "capability_id";
@@ -56,20 +56,7 @@ public final class AppSelectorActivity
 
     private static long cachedAppsAt;
 
-    private static final int COLOR_BG =
-            Color.rgb(246, 247, 249);
-    private static final int COLOR_CARD =
-            Color.WHITE;
-    private static final int COLOR_TEXT =
-            Color.rgb(28, 30, 34);
-    private static final int COLOR_SUBTEXT =
-            Color.rgb(103, 109, 120);
-    private static final int COLOR_ACCENT =
-            Color.rgb(30, 112, 255);
-    private static final int COLOR_OK =
-            Color.rgb(26, 143, 86);
-    private static final int COLOR_WARN =
-            Color.rgb(197, 119, 0);
+    private int COLOR_BG,COLOR_CARD,COLOR_TEXT,COLOR_SUBTEXT,COLOR_ACCENT,COLOR_OK,COLOR_WARN;
 
     private static final class AppItem {
         final String label;
@@ -111,6 +98,9 @@ public final class AppSelectorActivity
             Bundle savedInstanceState
     ) {
         super.onCreate(savedInstanceState);
+        COLOR_BG=ToolUi.color(this,ToolUi.BG);COLOR_CARD=ToolUi.color(this,ToolUi.SURFACE);
+        COLOR_TEXT=ToolUi.color(this,ToolUi.TEXT);COLOR_SUBTEXT=ToolUi.color(this,ToolUi.MUTED);
+        COLOR_ACCENT=ToolUi.color(this,ToolUi.ACCENT);COLOR_OK=ToolUi.color(this,ToolUi.SUCCESS);COLOR_WARN=ToolUi.color(this,ToolUi.WARNING);
 
         capabilityId =
                 getIntent().getStringExtra(
@@ -124,17 +114,7 @@ public final class AppSelectorActivity
             return;
         }
 
-        getWindow().setStatusBarColor(
-                Color.WHITE
-        );
-        getWindow().setNavigationBarColor(
-                COLOR_BG
-        );
-        getWindow()
-                .getDecorView()
-                .setSystemUiVisibility(
-                        View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                );
+        ToolUi.window(this);
 
         FeaturePrefs.OpenResult openResult =
                 FeaturePrefs.open(this);
@@ -216,10 +196,10 @@ public final class AppSelectorActivity
 
         LinearLayout root = vertical();
         root.setPadding(
-                dp(18),
-                dp(18),
-                dp(18),
-                dp(32)
+                dp(ToolUi.PAGE_PADDING),
+                dp(12),
+                dp(ToolUi.PAGE_PADDING),
+                dp(18)
         );
 
         scrollView.addView(
@@ -242,6 +222,8 @@ public final class AppSelectorActivity
                 0,
                 dp(8)
         );
+        back.setMinHeight(dp(48));back.setGravity(Gravity.CENTER_VERTICAL);back.setFocusable(true);
+        back.setBackground(ToolUi.ripple(this,Color.TRANSPARENT,10));
         back.setOnClickListener(
                 view -> finish()
         );
@@ -249,7 +231,7 @@ public final class AppSelectorActivity
 
         TextView title = text(
                 capabilityTitle(),
-                28,
+                25,
                 COLOR_TEXT,
                 Typeface.BOLD
         );
@@ -371,6 +353,7 @@ public final class AppSelectorActivity
 
         masterSwitch =
                 new Switch(this);
+        ToolUi.styleSwitch(masterSwitch);
 
         masterSwitch.setEnabled(
                 crossProcessAvailable
@@ -415,7 +398,7 @@ public final class AppSelectorActivity
                 "搜索应用或包名"
         );
         searchInput.setSingleLine(true);
-        searchInput.setTextSize(14);
+        ToolUi.styleInput(searchInput);
         searchInput.setImeOptions(
                 EditorInfo.IME_ACTION_DONE
         );
@@ -465,6 +448,7 @@ public final class AppSelectorActivity
 
         showSystemSwitch =
                 new Switch(this);
+        ToolUi.styleSwitch(showSystemSwitch);
         showSystemSwitch.setText(
                 "显示系统应用"
         );
@@ -912,27 +896,8 @@ public final class AppSelectorActivity
                 dp(12)
         );
 
-        GradientDrawable background =
-                new GradientDrawable();
-
-        background.setColor(
-                COLOR_CARD
-        );
-        background.setCornerRadius(
-                dp(14)
-        );
-        background.setStroke(
-                dp(1),
-                Color.rgb(
-                        232,
-                        234,
-                        238
-                )
-        );
-
-        row.setBackground(
-                background
-        );
+        row.setBackground(ToolUi.surface(this));
+        row.setMinimumHeight(dp(56));
 
         boolean selected =
                 isSelected(
@@ -1049,6 +1014,7 @@ public final class AppSelectorActivity
 
         Switch toggle =
                 new Switch(this);
+        ToolUi.styleSwitch(toggle);
 
         toggle.setChecked(
                 selected
@@ -1698,41 +1664,7 @@ public final class AppSelectorActivity
         return layout;
     }
 
-    private LinearLayout card() {
-        LinearLayout card =
-                vertical();
-
-        card.setPadding(
-                dp(16),
-                dp(15),
-                dp(16),
-                dp(15)
-        );
-
-        GradientDrawable background =
-                new GradientDrawable();
-
-        background.setColor(
-                COLOR_CARD
-        );
-        background.setCornerRadius(
-                dp(15)
-        );
-        background.setStroke(
-                dp(1),
-                Color.rgb(
-                        232,
-                        234,
-                        238
-                )
-        );
-
-        card.setBackground(
-                background
-        );
-
-        return card;
-    }
+    private LinearLayout card(){return ToolUi.card(this);}
 
     private TextView text(
             String value,
@@ -1754,21 +1686,7 @@ public final class AppSelectorActivity
         return view;
     }
 
-    private Button actionButton(
-            String value
-    ) {
-        Button button =
-                new Button(this);
-
-        button.setText(value);
-        button.setTextSize(12);
-        button.setAllCaps(false);
-        button.setTextColor(
-                COLOR_ACCENT
-        );
-
-        return button;
-    }
+    private Button actionButton(String value){Button b=new Button(this);b.setText(value);ToolUi.styleButton(b,false);return b;}
 
     private LinearLayout.LayoutParams weightedButtonParams(
             float weight,
@@ -1777,7 +1695,7 @@ public final class AppSelectorActivity
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
                         0,
-                        dp(42),
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
                         weight
                 );
 
