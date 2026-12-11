@@ -24,7 +24,13 @@ public final class TemplateActivity extends ToolActivity {
     private String target,targetLabel;
     private LinearLayout body;
     private static final int TEMPLATE_EXPORT=8811,TEMPLATE_IMPORT=8812;
-    private boolean fileBusy;
+    private boolean fileBusy,resumed;
+    private Map<String,Set<String>> pendingImport;
+    @Override protected void onResume(){
+        super.onResume();resumed=true;
+        if(body!=null){render();if(pendingImport!=null){Map<String,Set<String>> data=pendingImport;pendingImport=null;previewImport(data);}}
+    }
+    @Override protected void onPause(){resumed=false;super.onPause();}
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);ToolUi.window(this);
         store=new TemplateStore(this);
@@ -132,7 +138,7 @@ public final class TemplateActivity extends ToolActivity {
                 fileBusy=false;if(isFinishing()||isDestroyed())return;
                 if(failure!=null){toast(failure);return;}
                 if(export)toast("已导出 "+snapshot.size()+" 个自定义模板");
-                else previewImport(loaded);
+                else if(resumed)previewImport(loaded);else pendingImport=loaded;
             });
         },"S-Tool-TemplateBackup").start();
     }
@@ -230,12 +236,19 @@ public final class TemplateActivity extends ToolActivity {
         EditText search=new EditText(this);search.setSingleLine(true);search.setHint("搜索应用名称或包名");ToolUi.styleInput(search);content.addView(search);
         TextView count=text("",13,ToolUi.MUTED,false);content.addView(count);
         ListView list=new ListView(this);list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
-        content.addView(list,new LinearLayout.LayoutParams(-1,dp(320)));
+        int height=Math.max(120,Math.min(320,getResources().getConfiguration().screenHeightDp/3));
+        LinearLayout bulk=new LinearLayout(this);bulk.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        Button allVisible=new Button(this),clear=new Button(this);
+        allVisible.setText("全选当前");clear.setText("清空选择");
+        ToolUi.styleButton(allVisible,false);ToolUi.styleButton(clear,false);
+        ToolUi.addPair(bulk,allVisible,clear);content.addView(bulk);
+        CheckBox selectedOnly=new CheckBox(this);selectedOnly.setText("仅显示已选择");selectedOnly.setTextColor(ToolUi.color(this,ToolUi.TEXT));content.addView(selectedOnly);
+        content.addView(list,new LinearLayout.LayoutParams(-1,dp(height)));
         List<Target> visible=new ArrayList<>();
         Runnable render=()->{
             String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
             visible.clear();List<String> labels=new ArrayList<>();
-            for(Target item:all)if(item.label.toLowerCase(Locale.ROOT).contains(q)||item.pkg.toLowerCase(Locale.ROOT).contains(q)){
+            for(Target item:all)if((!selectedOnly.isChecked()||picked.contains(item.pkg))&&(item.label.toLowerCase(Locale.ROOT).contains(q)||item.pkg.toLowerCase(Locale.ROOT).contains(q))){
                 visible.add(item);labels.add(item.label+" · "+item.pkg);
             }
             list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_multiple_choice,labels));
@@ -249,8 +262,18 @@ public final class TemplateActivity extends ToolActivity {
                 if(picked.size()>=TemplatePolicy.MAX_TARGETS){list.setItemChecked(position,false);toast("最多选择 "+TemplatePolicy.MAX_TARGETS+" 个应用");}
                 else picked.add(pkg);
             }else picked.remove(pkg);
-            count.setText("已选择 "+picked.size()+" / "+TemplatePolicy.MAX_TARGETS+" 个 · 当前显示 "+visible.size()+" 个");
+            if(selectedOnly.isChecked())render.run();
+            else count.setText("已选择 "+picked.size()+" / "+TemplatePolicy.MAX_TARGETS+" 个 · 当前显示 "+visible.size()+" 个");
         });
+        selectedOnly.setOnCheckedChangeListener((v,on)->render.run());
+        allVisible.setOnClickListener(v->{
+            int added=0;
+            for(Target item:visible)if(!picked.contains(item.pkg))added++;
+            if(picked.size()+added>TemplatePolicy.MAX_TARGETS){toast("当前选择超过 50 个，请缩小搜索范围");return;}
+            for(Target item:visible)picked.add(item.pkg);
+            render.run();
+        });
+        clear.setOnClickListener(v->{picked.clear();render.run();});
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){render.run();}
@@ -289,6 +312,11 @@ public final class TemplateActivity extends ToolActivity {
                         .append(" 项，已选 ").append(caps.size()-a.changes.size()).append(" 项");
                 if(!a.pendingGlobal.isEmpty())message.append("，全局关闭 ").append(a.pendingGlobal.size()).append(" 项");
                 message.append("\n");
+                for(String cap:caps){
+                    String key=FeatureRegistry.universalAppKey(cap,item.pkg);
+                    if(a.changes.containsKey(key))message.append("  + ").append(FeatureRegistry.universalCapabilityTitle(cap))
+                            .append(a.pendingGlobal.contains(cap)?"（全局关闭）":"").append("\n");
+                }
             }
             message.append("\n只新增逐应用选择，不修改其他配置、全局开关、Scope 或断网规则。");
             AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("应用模板预览").setMessage(message.toString()).setNegativeButton("关闭",null);
