@@ -77,8 +77,8 @@ public final class AppSelectorActivity
     private SharedPreferences preferences;
     private boolean crossProcessAvailable;
     private String capabilityId;
-    private int filterMode =
-            FILTER_ALL;
+    private int filterMode = FILTER_ALL;
+    private final Button[] filterButtons=new Button[3];
 
     private final List<AppItem> allApps =
             new ArrayList<>();
@@ -480,9 +480,7 @@ public final class AppSelectorActivity
                 )
         );
 
-        options.addView(
-                selectVisible
-        );
+        LinearLayout bulk=new LinearLayout(this);bulk.setGravity(Gravity.CENTER_VERTICAL);
 
         Button clear =
                 actionButton(
@@ -493,14 +491,11 @@ public final class AppSelectorActivity
                 view -> clearSelections()
         );
 
-        options.addView(
-                clear
-        );
+        ToolUi.styleButton(clear,true);
+        ToolUi.addPair(bulk,selectVisible,clear);
 
-        card.addView(
-                options,
-                topMargin(dp(8))
-        );
+        card.addView(options,topMargin(dp(6)));
+        card.addView(bulk,topMargin(dp(4)));
 
         LinearLayout filters =
                 new LinearLayout(this);
@@ -550,23 +545,14 @@ public final class AppSelectorActivity
         return card;
     }
 
-    private Button filterButton(
-            String value,
-            int mode
-    ) {
-        Button button =
-                actionButton(
-                        value
-                );
-
-        button.setOnClickListener(
-                view -> {
-                    filterMode =
-                            mode;
-                    rebuildAppList();
-                }
-        );
-
+    private Button filterButton(String value,int mode){
+        Button button=actionButton(value);filterButtons[mode]=button;
+        ToolUi.filterSelection(button,mode==filterMode);
+        button.setOnClickListener(v->{
+            filterMode=mode;
+            for(int i=0;i<filterButtons.length;i++)if(filterButtons[i]!=null)ToolUi.filterSelection(filterButtons[i],i==filterMode);
+            rebuildAppList();
+        });
         return button;
     }
 
@@ -729,46 +715,17 @@ public final class AppSelectorActivity
             }
         }
 
-        if (!selected.isEmpty()) {
-            appContainer.addView(
-                    sectionLabel(
-                            "已选择 "
-                                    + selected.size()
-                    )
-            );
-
-            for (AppItem item : selected) {
-                appContainer.addView(
-                        buildAppRow(
-                                item
-                        ),
-                        topMargin(dp(8))
-                );
-            }
+        if(!selected.isEmpty()){
+            appContainer.addView(ToolUi.heading(this,"已选择 "+selected.size()));
+            LinearLayout group=ToolUi.group(this);
+            for(AppItem item:selected)ToolUi.addEntry(group,buildAppRow(item));
+            appContainer.addView(group,topMargin(dp(6)));
         }
-
-        if (!other.isEmpty()) {
-            appContainer.addView(
-                    sectionLabel(
-                            selected.isEmpty()
-                                    ? "应用"
-                                    : "其他应用"
-                    ),
-                    topMargin(
-                            selected.isEmpty()
-                                    ? 0
-                                    : dp(14)
-                    )
-            );
-
-            for (AppItem item : other) {
-                appContainer.addView(
-                        buildAppRow(
-                                item
-                        ),
-                        topMargin(dp(8))
-                );
-            }
+        if(!other.isEmpty()){
+            appContainer.addView(ToolUi.heading(this,selected.isEmpty()?"应用":"其他应用"),topMargin(dp(selected.isEmpty()?0:12)));
+            LinearLayout group=ToolUi.group(this);
+            for(AppItem item:other)ToolUi.addEntry(group,buildAppRow(item));
+            appContainer.addView(group,topMargin(dp(6)));
         }
     }
 
@@ -890,13 +847,13 @@ public final class AppSelectorActivity
                 Gravity.CENTER_VERTICAL
         );
         row.setPadding(
-                dp(14),
-                dp(12),
-                dp(10),
-                dp(12)
+                dp(4),
+                dp(8),
+                dp(4),
+                dp(8)
         );
 
-        row.setBackground(ToolUi.surface(this));
+        row.setBackgroundColor(Color.TRANSPARENT);
         row.setMinimumHeight(dp(56));
 
         boolean selected =
