@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="ToolAppearanceLight" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#1667EE</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:colorAccent">#145FDB</item>
         <item name="android:windowBackground">#F1F6FD</item>
         <item name="android:statusBarColor">#FFFFFF</item>
         <item name="android:navigationBarColor">#F1F6FD</item>
@@ -9,6 +10,7 @@
         <item name="android:windowLightNavigationBar">true</item>
     </style>
     <style name="ToolAppearanceDark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
         <item name="android:colorAccent">#8AB7FF</item>
         <item name="android:windowBackground">#101720</item>
         <item name="android:statusBarColor">#1A2533</item>
