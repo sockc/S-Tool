@@ -6,7 +6,7 @@ import java.util.*;
  * Never writes global gates, dedicated hooks, Scope, root rules or another package. */
 final class TemplatePolicy {
     private TemplatePolicy(){}
-    static final int MAX_TEMPLATES=40, MAX_NAME=32;
+    static final int MAX_TEMPLATES=40, MAX_NAME=32, MAX_TARGETS=50;
     static boolean eligible(String pkg){
         return AppConfigPolicy.validPackage(pkg)
                 &&!Arrays.asList("com.sockc.unicomhook","android","com.android.settings",
@@ -57,4 +57,50 @@ final class TemplatePolicy {
         }
         return new Preview(changes,pending);
     }
+    static Map<String,Set<String>> builtIns(){
+        Map<String,Set<String>> out=new LinkedHashMap<>();
+        Set<String> ordinary=new LinkedHashSet<>(OrdinaryAdPreset.capabilities("com.example.template"));
+        Set<String> privacy=new LinkedHashSet<>();
+        for(String cap:allowed())if(!cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+"."))privacy.add(cap);
+        Set<String> combined=new LinkedHashSet<>(ordinary);combined.addAll(privacy);
+        out.put("普通去广告",Collections.unmodifiableSet(validate(ordinary)));
+        out.put("隐私保护",Collections.unmodifiableSet(validate(privacy)));
+        out.put("去广告与隐私保护",Collections.unmodifiableSet(validate(combined)));
+        return Collections.unmodifiableMap(out);
+    }
+    static final class BatchPreview {
+        final Map<String,Boolean> changes;
+        final Map<String,Preview> apps;
+        final int pendingCount,changedApps;
+        BatchPreview(Map<String,Boolean> changes,Map<String,Preview> apps,int pending,int changed){
+            this.changes=Collections.unmodifiableMap(changes);
+            this.apps=Collections.unmodifiableMap(apps);
+            pendingCount=pending;changedApps=changed;
+        }
+        boolean sameAs(BatchPreview other){
+            if(other==null||!changes.equals(other.changes)||!apps.keySet().equals(other.apps.keySet()))return false;
+            for(String pkg:apps.keySet()){
+                Preview a=apps.get(pkg),b=other.apps.get(pkg);
+                if(!a.changes.equals(b.changes)||!a.pendingGlobal.equals(b.pendingGlobal))return false;
+            }
+            return true;
+        }
+    }
+    static BatchPreview batch(Map<String,?> values,Collection<String> targets,Set<String> installed,Collection<String> caps){
+        Set<String> valid=validate(caps);
+        if(targets==null||targets.isEmpty()||targets.size()>MAX_TARGETS)
+            throw new IllegalArgumentException("请选择 1–50 个应用");
+        Set<String> unique=new LinkedHashSet<>(targets);
+        if(unique.size()!=targets.size())throw new IllegalArgumentException("目标应用重复");
+        Map<String,Boolean> changes=new LinkedHashMap<>();Map<String,Preview> apps=new LinkedHashMap<>();
+        int pending=0,changed=0;
+        for(String pkg:unique){
+            if(!eligible(pkg)||!installed.contains(pkg))throw new IllegalArgumentException("应用列表已改变，请重新选择");
+            Preview p=preview(values,pkg,valid);apps.put(pkg,p);
+            pending+=p.pendingGlobal.size();if(!p.changes.isEmpty())changed++;
+            changes.putAll(p.changes);
+        }
+        return new BatchPreview(changes,apps,pending,changed);
+    }
+
 }
