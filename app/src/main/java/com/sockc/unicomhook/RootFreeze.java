@@ -74,7 +74,10 @@ final class RootFreeze {
         FreezePolicy.State state=FreezePolicy.parse(RootCommandRunner.run(FreezePolicy.inspectCommand(target.pkg,target.user),12),target.user);
         verify(c,target);FreezeHistory.observe(c,target,state,false);return state;
     }
-    static synchronized FreezePolicy.State stopWhenLocked(Context c,Target target,boolean strict,java.util.function.BooleanSupplier allowed)throws Exception{
+    static FreezePolicy.State stopWhenLocked(Context c,Target target,boolean strict,java.util.function.BooleanSupplier allowed)throws Exception{
+        return stopWhenAllowed(c,target,strict,allowed);
+    }
+    static synchronized FreezePolicy.State stopWhenAllowed(Context c,Target target,boolean strict,java.util.function.BooleanSupplier allowed)throws Exception{
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
         FreezePolicy.State before=inspect(c,target);
         if(before!=FreezePolicy.State.NOT_STOPPED)return before;
