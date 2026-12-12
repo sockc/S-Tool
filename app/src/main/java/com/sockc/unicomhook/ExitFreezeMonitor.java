@@ -80,6 +80,7 @@ final class ExitFreezeMonitor {
     }
     private void tick(Session s)throws Exception{
         if(session!=s)return;
+        if(!FreezeRunStore.notifications(context)){main.post(()->{if(session==s){pause();status="通知已关闭，暂停退出冻结";}});return;}
         if(!permitted(context)){main.post(()->{if(session==s){pause();status="使用情况访问已撤销";}});return;}
         if(!store.rules().equals(s.rules)){main.post(()->{if(session==s)refresh();});return;}
         if(!unlocked()){main.post(()->{if(session==s)pause();});return;}
@@ -116,7 +117,7 @@ final class ExitFreezeMonitor {
             if(target==null||!store.matches(target,rule))continue;
             try{
                 FreezePolicy.State result=RootFreeze.stopWhenAllowed(context,target,false,()->session==s
-                        &&unlocked()&&quiet()&&permitted(context)&&store.matches(target,rule)
+                        &&unlocked()&&quiet()&&FreezeRunStore.notifications(context)&&permitted(context)&&store.matches(target,rule)
                         &&entry.getValue().current(token)&&noNewResume(pkg,stoppedAt));
                 if(result==FreezePolicy.State.STOPPED)status="退出冻结已核验："+target.label;
             }catch(RootCommandRunner.Failure e){status="Root 命令失败，停止自动冻结";rootFailure.run();return;}
