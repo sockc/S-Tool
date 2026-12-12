@@ -17,11 +17,12 @@ final class ExitFreezePolicy {
             if(activity==null||activity.isEmpty()){reset();return;}
             seen=true;visible.add(activity);
         }
-        synchronized void stopped(String activity,long now,int seconds){
-            if(!seen||activity==null||!visible.remove(activity))return;
+        synchronized boolean stopped(String activity,long now,int seconds){
+            if(!seen||activity==null||!visible.remove(activity))return false;
             if(visible.isEmpty()&&LockFreezePolicy.validDelay(seconds)){
-                generation++;deadline=now+seconds*1000L;claimed=false;
+                generation++;deadline=now+seconds*1000L;claimed=false;return true;
             }
+            return false;
         }
         synchronized long claim(long now){
             if(deadline<=0||now<deadline||!visible.isEmpty()||claimed)return -1;
