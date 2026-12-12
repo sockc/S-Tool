@@ -101,11 +101,13 @@ public final class FreezeActivity extends ToolActivity {
     private void manage(RootFreeze.Target target){
         if(busy||!resumed)return;
         boolean selected=lockStore.selected(target);
-        String[] items=selected?new String[]{"检查 / 手动冻结","取消锁屏冻结","独立冻结策略"}:new String[]{"检查 / 手动冻结","加入锁屏冻结"};
+        String[] items=selected?new String[]{"检查 / 手动冻结","取消锁屏冻结","独立冻结策略","冻结记录"}:new String[]{"检查 / 手动冻结","加入锁屏冻结","冻结记录"};
         new AlertDialog.Builder(this).setTitle(target.label)
                 .setItems(items,(d,w)->{
                     if(w==0){run(target,false);return;}
                     if(w==2&&selected){configure(target);return;}
+                    if(w==(selected?3:2)){new AlertDialog.Builder(this).setTitle(target.label+" · 冻结记录")
+                            .setMessage(FreezeHistory.describe(this,target)).setPositiveButton("关闭",null).show();return;}
                     if(selected){if(!lockStore.set(this,target,false))toast("保存失败");render();return;}
                     new AlertDialog.Builder(this).setTitle("加入锁屏冻结？")
                             .setMessage("锁屏延迟后可自动强行停止 "+target.label+"。可能中断消息、付款/收款提醒、同步或下载。仅此应用生效。")
