@@ -130,6 +130,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/TemplateBackupPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FreezePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/LockFreezePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/ExitFreezePolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -377,3 +378,11 @@ def lockFreezeVerify = tasks.register('verifyLockFreezePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.LockFreezePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn lockFreezeVerify }
+
+// Exit transition and cancellation regression.
+def exitFreezeVerify = tasks.register('verifyExitFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.ExitFreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn exitFreezeVerify }
