@@ -44,6 +44,17 @@ public final class FreezeActivity extends ToolActivity {
         LinearLayout exitBox=ToolUi.group(this);
         ToolUi.addEntry(exitBox,ToolUi.entry(this,"apps","退出前台延迟冻结","独立应用策略 · 使用情况访问授权",()->openUsageSettings()).root);
         add(exitBox,6);
+        CheckBox recheck=new CheckBox(this);recheck.setText("严格冻结后复查一次（120 秒）");
+        recheck.setTextColor(ToolUi.color(this,ToolUi.TEXT));recheck.setChecked(lockStore.recheck());add(recheck,4);
+        recheck.setOnCheckedChangeListener((button,on)->{
+            if(on){
+                new AlertDialog.Builder(this).setTitle("开启锁屏再次冻结保护？")
+                        .setMessage("仅复查本轮严格模式已确认停止的应用，至少120秒后执行一次。亮屏取消；不在亮屏时拦截启动。再次冻结可能中断后台任务和通知。")
+                        .setNegativeButton("取消",(d,w)->recheck.setChecked(false))
+                        .setOnCancelListener(d->recheck.setChecked(false))
+                        .setPositiveButton("开启",(d,w)->{if(!lockStore.recheck(true)){toast("保存失败");recheck.setChecked(false);}}).show();
+            }else if(!lockStore.recheck(false)){toast("保存失败，请重新进入设置");}
+        });
         add(label("锁屏后至少等待设定时间，亮屏取消未执行任务。只处理已选应用，活动服务及播放/通话时跳过。系统省电可能延后执行。",12,ToolUi.MUTED,false),6);
         search=new EditText(this);search.setSingleLine(true);search.setHint("搜索应用名称或包名");ToolUi.styleInput(search);add(search,10);
         status=label("正在读取应用…",12,ToolUi.MUTED,false);add(status,5);
