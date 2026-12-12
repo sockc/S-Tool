@@ -11,7 +11,7 @@ import android.provider.Telephony;
 import java.io.IOException;
 import java.util.*;
 
-/** User-initiated stop only. No unsuspend, disable, periodic killing or system_server hook. */
+/** Explicit manual stop or narrowly guarded opt-in lock cycle. No package suspension changes. */
 final class RootFreeze {
     private RootFreeze(){}
     static final class Target {
@@ -73,6 +73,19 @@ final class RootFreeze {
         verify(c,target);
         FreezePolicy.State state=FreezePolicy.parse(RootCommandRunner.run(FreezePolicy.inspectCommand(target.pkg,target.user),12),target.user);
         verify(c,target);return state;
+    }
+    static FreezePolicy.State stopWhenLocked(Context c,Target target,java.util.function.BooleanSupplier allowed)throws Exception{
+        if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
+        FreezePolicy.State before=inspect(c,target);
+        if(before!=FreezePolicy.State.NOT_STOPPED)return before;
+        if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
+        String state=RootCommandRunner.run("/system/bin/am get-uid-state "+target.uid,8);
+        if(!LockFreezePolicy.quietUid(state))return FreezePolicy.State.UNKNOWN;
+        verify(c,target);
+        // Final cancellation and media/lock check just before the only mutation.
+        if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
+        RootCommandRunner.run(FreezePolicy.stopCommand(target.pkg,target.user),12);
+        return inspect(c,target);
     }
     static FreezePolicy.State stop(Context c,Target target)throws Exception{
         FreezePolicy.State before=inspect(c,target);
