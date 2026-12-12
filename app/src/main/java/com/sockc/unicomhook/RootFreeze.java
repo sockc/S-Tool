@@ -29,7 +29,7 @@ final class RootFreeze {
         }
         return false;
     }
-    private static boolean protectedRole(Context c,String pkg){
+    private static boolean protectedRole(Context c,String pkg)throws PackageManager.NameNotFoundException{
         PackageManager pm=c.getPackageManager();
         Intent home=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         for(ResolveInfo info:pm.queryIntentActivities(home,0))if(info.activityInfo!=null&&pkg.equals(info.activityInfo.packageName))return true;
@@ -41,7 +41,7 @@ final class RootFreeze {
         if(pkg.equals(Telephony.Sms.getDefaultSmsPackage(c)))return true;
         DevicePolicyManager dpm=c.getSystemService(DevicePolicyManager.class);
         if(dpm!=null){List<ComponentName> admins=dpm.getActiveAdmins();if(admins!=null)for(ComponentName admin:admins)if(pkg.equals(admin.getPackageName()))return true;}
-        return Arrays.asList("com.topjohnwu.magisk","me.weishu.kernelsu","me.bmax.apatch","org.lsposed.manager","com.zzzmode.appopsx","github.tornaco.android.thanos","com.android.vending").contains(pkg);
+        return FreezeProtection.infrastructure(c,pkg);
     }
     static Target resolve(Context c,String pkg){
         if(!AppConfigPolicy.validPackage(pkg))return null;
@@ -71,7 +71,7 @@ final class RootFreeze {
     }
     static synchronized FreezePolicy.State inspect(Context c,Target target)throws Exception{
         verify(c,target);
-        FreezePolicy.State state=FreezePolicy.parse(RootCommandRunner.run(FreezePolicy.inspectCommand(target.pkg,target.user),12),target.user);
+        FreezePolicy.State state=FreezePolicy.parse(FreezeRootStatus.run(FreezePolicy.inspectCommand(target.pkg,target.user),12),target.user);
         verify(c,target);FreezeHistory.observe(c,target,state,false);return state;
     }
     static FreezePolicy.State stopWhenLocked(Context c,Target target,boolean strict,java.util.function.BooleanSupplier allowed)throws Exception{
@@ -88,7 +88,7 @@ final class RootFreeze {
         FreezePolicy.State before=inspect(c,target);
         if(before!=FreezePolicy.State.NOT_STOPPED)return before;
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
-        String state=RootCommandRunner.run("/system/bin/am get-uid-state "+target.uid,8);
+        String state=FreezeRootStatus.run("/system/bin/am get-uid-state "+target.uid,8);
         if(recheck){
             FreezeHistory.recheckObservation(c,target,state);
             if(!WakeFreezePolicy.retry(before,state))return FreezePolicy.State.UNKNOWN;
@@ -96,7 +96,7 @@ final class RootFreeze {
         verify(c,target);
         // Final cancellation and media/lock check just before the only mutation.
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
-        RootCommandRunner.run(FreezePolicy.stopCommand(target.pkg,target.user),12);
+        FreezeRootStatus.run(FreezePolicy.stopCommand(target.pkg,target.user),12);
         FreezePolicy.State after=inspect(c,target);
         FreezeHistory.observe(c,target,after,true);
         return after;
@@ -106,7 +106,7 @@ final class RootFreeze {
         if(before==FreezePolicy.State.STOPPED)return before;
         if(!FreezePolicy.canStop(before))throw new IOException("应用已挂起、不可用或状态无法确认；不修改现有冻结方式");
         verify(c,target);
-        RootCommandRunner.run(FreezePolicy.stopCommand(target.pkg,target.user),12);
+        FreezeRootStatus.run(FreezePolicy.stopCommand(target.pkg,target.user),12);
         FreezePolicy.State after=inspect(c,target);
         FreezeHistory.observe(c,target,after,true);
         return after;
