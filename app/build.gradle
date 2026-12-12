@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1801
-        versionName "1.8.1"
+        versionCode 1802
+        versionName "1.8.2"
     }
 
     buildTypes {
@@ -128,6 +128,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/UiPalette.java'),
             file('src/main/java/com/sockc/unicomhook/TemplatePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/TemplateBackupPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/FreezePolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -359,3 +360,11 @@ def templateBackupVerify = tasks.register('verifyTemplateBackupPolicy', JavaExec
     mainClass.set('com.sockc.unicomhook.TemplateBackupPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn templateBackupVerify }
+
+// Manual freeze target, state parsing and protected app regression.
+def freezeVerify = tasks.register('verifyFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.FreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeVerify }
