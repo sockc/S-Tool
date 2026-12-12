@@ -101,9 +101,11 @@ public final class FreezeActivity extends ToolActivity {
     private void manage(RootFreeze.Target target){
         if(busy||!resumed)return;
         boolean selected=lockStore.selected(target);
+        String[] items=selected?new String[]{"检查 / 手动冻结","取消锁屏冻结","独立冻结策略"}:new String[]{"检查 / 手动冻结","加入锁屏冻结"};
         new AlertDialog.Builder(this).setTitle(target.label)
-                .setItems(new String[]{"检查 / 手动冻结",selected?"取消锁屏冻结":"加入锁屏冻结"},(d,w)->{
+                .setItems(items,(d,w)->{
                     if(w==0){run(target,false);return;}
+                    if(w==2&&selected){configure(target);return;}
                     if(selected){if(!lockStore.set(this,target,false))toast("保存失败");render();return;}
                     new AlertDialog.Builder(this).setTitle("加入锁屏冻结？")
                             .setMessage("锁屏延迟后可自动强行停止 "+target.label+"。可能中断消息、付款/收款提醒、同步或下载。仅此应用生效。")
@@ -112,6 +114,31 @@ public final class FreezeActivity extends ToolActivity {
                                 render();
                             }).show();
                 }).setNegativeButton("取消",null).show();
+    }
+    private void configure(RootFreeze.Target target){
+        LockFreezePolicy.Rule rule=lockStore.rule(target);if(rule==null)return;
+        LinearLayout fields=ToolUi.column(this);fields.setPadding(dp(20),dp(8),dp(20),dp(4));
+        fields.addView(label("独立锁屏延迟",14,ToolUi.TEXT,true));
+        Spinner spinner=new Spinner(this);List<String> labels=new ArrayList<>();
+        labels.add("跟随全局（"+lockStore.delay()+" 秒）");
+        for(int seconds:LockFreezePolicy.DELAYS)labels.add(seconds+" 秒");
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);spinner.setAdapter(adapter);
+        for(int i=0;i<LockFreezePolicy.DELAYS.length;i++)if(rule.delay==LockFreezePolicy.DELAYS[i])spinner.setSelection(i+1);
+        fields.addView(spinner);
+        CheckBox strict=new CheckBox(this);strict.setText("严格冻结（包括普通后台服务）");strict.setChecked(rule.strict);
+        strict.setTextColor(ToolUi.color(this,ToolUi.TEXT));fields.addView(strict);
+        fields.addView(label("严格模式可能中断后台下载、同步和通知。仍跳过前台服务、播放及通话。下次锁屏生效。",12,ToolUi.MUTED,false));
+        new AlertDialog.Builder(this).setTitle(target.label+" · 冻结策略").setView(fields)
+                .setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{
+                    int index=spinner.getSelectedItemPosition();int delay=index<=0?0:LockFreezePolicy.DELAYS[index-1];
+                    if(!lockStore.configure(this,target,delay,strict.isChecked()))toast("保存失败，应用身份或选择已变化");
+                    render();
+                }).show();
+    }
+    private String ruleLabel(RootFreeze.Target t){
+        LockFreezePolicy.Rule rule=lockStore.rule(t);
+        return rule==null?"":("锁屏 "+rule.seconds(lockStore.delay())+" 秒"+(rule.strict?" · 严格":"")+" · ");
     }
     private void load(){
         busy=true;
@@ -139,7 +166,7 @@ public final class FreezeActivity extends ToolActivity {
         for(RootFreeze.Target app:apps){
             if(!app.label.toLowerCase(Locale.ROOT).contains(q)&&!app.pkg.toLowerCase(Locale.ROOT).contains(q))continue;
             count++;
-            ToolUi.addEntry(rows,ToolUi.entry(this,"apps",app.label,app.pkg+" · "+(lockStore.selected(app)?"锁屏冻结 · ":"")+describe(observed.get(app.pkg)),()->manage(app)).root);
+            ToolUi.addEntry(rows,ToolUi.entry(this,"apps",app.label,app.pkg+" · "+ruleLabel(app)+describe(observed.get(app.pkg)),()->manage(app)).root);
         }
         status.setText((busy?"操作中… · ":"")+"可管理 "+apps.size()+" 个第三方应用 · 显示 "+count+" 个");
         if(count==0)rows.addView(label("没有匹配应用",13,ToolUi.MUTED,false));refreshLock();
