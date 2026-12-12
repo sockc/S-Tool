@@ -1,0 +1,138 @@
+package com.sockc.unicomhook;
+
+import android.app.*;
+import android.content.*;
+import android.media.AudioManager;
+import android.os.*;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** Explicitly enabled, user-visible service. No boot startup, no repeated polling. */
+public final class LockFreezeService extends Service {
+    private static final String CHANNEL="s_tool_lock_freeze", ALARM="com.sockc.unicomhook.LOCK_FREEZE_DUE",
+            STOP="com.sockc.unicomhook.LOCK_FREEZE_STOP";
+    private static final int NOTICE=18201;
+    static volatile boolean running;
+    static volatile String status="未启用";
+    private final LockFreezePolicy.Cycle cycle=new LockFreezePolicy.Cycle();
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final ExecutorService work=Executors.newSingleThreadExecutor();
+    private LockFreezeStore store;
+    private PowerManager power;
+    private KeyguardManager keyguard;
+    private AudioManager audio;
+    private AlarmManager alarms;
+    private PendingIntent alarm;
+    private Runnable timer;
+    private boolean registered;
+    private volatile boolean active;
+    private final BroadcastReceiver receiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context c,Intent intent){
+            String action=intent.getAction();
+            if(Intent.ACTION_SCREEN_OFF.equals(action)){if(active)arm();}
+            else if(Intent.ACTION_SCREEN_ON.equals(action)){cancel();if(active)update("亮屏，等待下次锁屏");}
+            else if(ALARM.equals(action))fire(intent.getLongExtra("cycle",-1));
+        }
+    };
+    @Override public void onCreate(){
+        super.onCreate();
+        store=new LockFreezeStore(this);power=getSystemService(PowerManager.class);
+        keyguard=getSystemService(KeyguardManager.class);audio=getSystemService(AudioManager.class);
+        alarms=getSystemService(AlarmManager.class);
+        getSystemService(NotificationManager.class).createNotificationChannel(
+                new NotificationChannel(CHANNEL,"锁屏冻结",NotificationManager.IMPORTANCE_LOW));
+    }
+    @Override public int onStartCommand(Intent intent,int flags,int startId){
+        if(intent==null||STOP.equals(intent.getAction())){active=false;cancel();stopSelf();return START_NOT_STICKY;}
+        if(active)return START_NOT_STICKY;
+        try{
+            startForeground(NOTICE,notification("等待下次锁屏"));
+            IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(ALARM);
+            if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(receiver,f);
+            registered=true;active=true;running=true;update("等待下次锁屏");
+        }catch(Exception e){active=false;running=false;status="服务启动失败";stopSelf();}
+        return START_NOT_STICKY;
+    }
+    private Notification notification(String message){
+        Intent open=new Intent(this,FreezeActivity.class);
+        PendingIntent page=PendingIntent.getActivity(this,18202,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent stop=new Intent(this,LockFreezeService.class).setAction(STOP);
+        PendingIntent end=PendingIntent.getService(this,18203,stop,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                .setContentTitle("S-Tool 锁屏冻结").setContentText(message).setContentIntent(page)
+                .setOngoing(true).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(null,"停止",end).build()).build();
+    }
+    private void update(String message){
+        status=message;
+        if(active)getSystemService(NotificationManager.class).notify(NOTICE,notification(message));
+    }
+    private void clearTimers(){
+        if(timer!=null){main.removeCallbacks(timer);timer=null;}
+        if(alarm!=null){if(alarms!=null)alarms.cancel(alarm);alarm.cancel();alarm=null;}
+    }
+    private void cancel(){cycle.cancel();clearTimers();}
+    private void arm(){
+        cancel();
+        if(power==null||power.isInteractive()||store.snapshot().isEmpty()){update("未选择应用或屏幕仍亮");return;}
+        int delay=store.delay();
+        long token=cycle.arm(SystemClock.elapsedRealtime(),delay);
+        timer=()->fire(token);
+        main.postDelayed(timer,delay*1000L);
+        if(alarms!=null){
+            Intent i=new Intent(ALARM).setPackage(getPackageName()).putExtra("cycle",token);
+            alarm=PendingIntent.getBroadcast(this,18204,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            try{alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,cycle.deadline(),alarm);}
+            catch(Exception ignored){/* Handler is best effort; never repeatedly wake the phone. */}
+        }
+        update("锁屏后至少 "+delay+" 秒检查");
+    }
+    private boolean interactive(){return power==null||power.isInteractive();}
+    private boolean locked(){return keyguard!=null&&keyguard.isKeyguardLocked();}
+    private boolean quiet(){
+        try{return audio!=null&&!audio.isMusicActive()&&audio.getMode()==AudioManager.MODE_NORMAL;}
+        catch(Exception e){return false;}
+    }
+    private boolean allowed(long token){
+        return active&&cycle.current(token)&&!interactive()&&locked()&&quiet();
+    }
+    private void fire(long token){
+        if(!active||!cycle.claim(token,SystemClock.elapsedRealtime(),interactive(),locked()))return;
+        clearTimers();
+        if(!quiet()){update("播放或通话保护，本次跳过");return;}
+        Map<String,String> selected=store.snapshot();
+        if(selected.size()>LockFreezePolicy.MAX_APPS){update("配置异常，本次跳过");return;}
+        update("正在核验已选应用");
+        work.execute(()->runCycle(token,selected));
+    }
+    private void runCycle(long token,Map<String,String> selected){
+        int stopped=0,skipped=0,failed=0;
+        long end=SystemClock.elapsedRealtime()+90000;
+        PowerManager.WakeLock wake=null;
+        try{
+            if(!allowed(token))return;
+            wake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"S-Tool:LockFreeze");
+            wake.acquire(90000);
+            for(Map.Entry<String,String> row:selected.entrySet()){
+                if(!allowed(token)||SystemClock.elapsedRealtime()>=end)break;
+                try{
+                    RootFreeze.Target t=RootFreeze.resolve(this,row.getKey());
+                    if(t==null||!store.matches(t,row.getValue())){skipped++;continue;}
+                    FreezePolicy.State state=RootFreeze.stopWhenLocked(this,t,()->allowed(token)
+                            &&SystemClock.elapsedRealtime()<end&&store.matches(t,row.getValue()));
+                    if(state==FreezePolicy.State.STOPPED)stopped++;else skipped++;
+                }catch(Exception e){failed++;} // no mutation retry in the same cycle
+            }
+        }finally{
+            if(wake!=null&&wake.isHeld())wake.release();
+            final String result="已停止/原已停止 "+stopped+" · 跳过 "+skipped+" · 失败 "+failed;
+            main.post(()->{if(active&&cycle.current(token))update(result);});
+        }
+    }
+    @Override public void onDestroy(){
+        active=false;running=false;status="未启用";cancel();
+        if(registered)unregisterReceiver(receiver);
+        work.shutdown();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
+    }
+    @Override public IBinder onBind(Intent intent){return null;}
+}
