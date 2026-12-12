@@ -12,7 +12,21 @@ final class LockFreezeStore {
     int delay(){int n=prefs.getInt("delay",LockFreezePolicy.DEFAULT_SECONDS);return LockFreezePolicy.validDelay(n)?n:LockFreezePolicy.DEFAULT_SECONDS;}
     boolean delay(int n){return LockFreezePolicy.validDelay(n)&&prefs.edit().putInt("delay",n).commit();}
     private static String identity(RootFreeze.Target t){return t.uid+":"+t.installedAt;}
-    boolean selected(RootFreeze.Target t){return t!=null&&identity(t).equals(prefs.getString(PREFIX+t.pkg,null));}
+    LockFreezePolicy.Rule rule(RootFreeze.Target t){
+        if(t==null)return null;
+        try{
+            LockFreezePolicy.Rule rule=LockFreezePolicy.Rule.decode(prefs.getString(PREFIX+t.pkg,null));
+            return identity(t).equals(rule.identity)?rule:null;
+        }catch(Exception e){return null;}
+    }
+    boolean selected(RootFreeze.Target t){return rule(t)!=null;}
+    Map<String,LockFreezePolicy.Rule> rules(){
+        Map<String,LockFreezePolicy.Rule> out=new TreeMap<>();
+        for(Map.Entry<String,String> e:snapshot().entrySet()){
+            try{out.put(e.getKey(),LockFreezePolicy.Rule.decode(e.getValue()));}catch(IllegalArgumentException ignored){}
+        }
+        return out;
+    }
     Map<String,String> snapshot(){
         Map<String,String> out=new TreeMap<>();
         for(Map.Entry<String,?> entry:prefs.getAll().entrySet()){
@@ -29,7 +43,11 @@ final class LockFreezeStore {
         if(!t.same(RootFreeze.resolve(c,t.pkg)))return false;
         Map<String,String> rows=snapshot();
         if(!rows.containsKey(t.pkg)&&rows.size()>=LockFreezePolicy.MAX_APPS)return false;
-        return prefs.edit().putString(key,identity(t)).commit();
+        return prefs.edit().putString(key,new LockFreezePolicy.Rule(identity(t),0,false).encode()).commit();
     }
-    boolean matches(RootFreeze.Target t,String expected){return expected!=null&&identity(t).equals(expected)&&selected(t);}
+    boolean configure(Context c,RootFreeze.Target t,int delay,boolean strict){
+        if(!t.same(RootFreeze.resolve(c,t.pkg))||!selected(t))return false;
+        return prefs.edit().putString(PREFIX+t.pkg,new LockFreezePolicy.Rule(identity(t),delay,strict).encode()).commit();
+    }
+    boolean matches(RootFreeze.Target t,LockFreezePolicy.Rule expected){return expected!=null&&expected.equals(rule(t));}
 }
