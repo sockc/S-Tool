@@ -18,6 +18,8 @@ public final class LockFreezeService extends Service {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService work=Executors.newSingleThreadExecutor();
     private LockFreezeStore store;
+    private ExitFreezeMonitor exit;
+    static final String REFRESH_EXIT="com.sockc.unicomhook.REFRESH_EXIT";
     private PowerManager power;
     private KeyguardManager keyguard;
     private AudioManager audio;
@@ -32,28 +34,30 @@ public final class LockFreezeService extends Service {
     private final BroadcastReceiver receiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent intent){
             String action=intent.getAction();
-            if(Intent.ACTION_SCREEN_OFF.equals(action)){if(active)arm();}
-            else if(Intent.ACTION_SCREEN_ON.equals(action)){cancel();if(active)update("亮屏，等待下次锁屏");}
+            if(Intent.ACTION_SCREEN_OFF.equals(action)){if(active){exit.pause();arm();}}
+            else if(Intent.ACTION_SCREEN_ON.equals(action)){cancel();if(active){update("亮屏，等待下次锁屏");exit.refresh();}}
+            else if(Intent.ACTION_USER_PRESENT.equals(action)){if(active)exit.refresh();}
             else if(ALARM.equals(action))fire(intent.getLongExtra("cycle",-1));
         }
     };
     @Override public void onCreate(){
         super.onCreate();
-        store=new LockFreezeStore(this);power=getSystemService(PowerManager.class);
+        store=new LockFreezeStore(this);exit=new ExitFreezeMonitor(this,main,work);power=getSystemService(PowerManager.class);
         keyguard=getSystemService(KeyguardManager.class);audio=getSystemService(AudioManager.class);
         alarms=getSystemService(AlarmManager.class);
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL,"锁屏冻结",NotificationManager.IMPORTANCE_LOW));
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        if(intent==null||STOP.equals(intent.getAction())){active=false;cancel();stopSelf();return START_NOT_STICKY;}
-        if(active)return START_NOT_STICKY;
+        if(intent==null||STOP.equals(intent.getAction())){active=false;cancel();if(exit!=null)exit.close();stopSelf();return START_NOT_STICKY;}
+        if(active){if(REFRESH_EXIT.equals(intent.getAction()))exit.refresh();return START_NOT_STICKY;}
+        if(REFRESH_EXIT.equals(intent.getAction())){stopSelf();return START_NOT_STICKY;}
         try{
             startForeground(NOTICE,notification("等待下次锁屏"));
-            IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(ALARM);
+            IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_USER_PRESENT);f.addAction(ALARM);
             if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);
             else registerReceiver(receiver,f);
-            registered=true;active=true;running=true;update("等待下次锁屏");
+            registered=true;active=true;running=true;update("等待下次锁屏");exit.start();
         }catch(Exception e){active=false;running=false;status="服务启动失败";stopSelf();}
         return START_NOT_STICKY;
     }
@@ -63,7 +67,7 @@ public final class LockFreezeService extends Service {
         Intent stop=new Intent(this,LockFreezeService.class).setAction(STOP);
         PendingIntent end=PendingIntent.getService(this,18203,stop,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-                .setContentTitle("S-Tool 锁屏冻结").setContentText(message).setContentIntent(page)
+                .setContentTitle("S-Tool 智能冻结").setContentText(message).setContentIntent(page)
                 .setOngoing(true).setOnlyAlertOnce(true).addAction(new Notification.Action.Builder(null,"停止",end).build()).build();
     }
     private void update(String message){
@@ -141,7 +145,7 @@ public final class LockFreezeService extends Service {
         }
     }
     @Override public void onDestroy(){
-        active=false;running=false;status="未启用";cancel();
+        active=false;running=false;status="未启用";cancel();if(exit!=null)exit.close();
         if(registered)unregisterReceiver(receiver);
         work.shutdown();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
