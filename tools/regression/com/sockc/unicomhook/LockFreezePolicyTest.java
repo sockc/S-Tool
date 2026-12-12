@@ -30,6 +30,28 @@ public final class LockFreezePolicyTest {
             check(LockFreezePolicy.quietUid(s));
         for(String s:new String[]{"2 (TOP)","4 (FOREGROUND_SERVICE)","5 (BOUND_FOREGROUND_SERVICE)","6 (IMPORTANT_FOREGROUND)","10 (SERVICE)","11 (RECEIVER)","UNKNOWN","19","19 (CACHED_EMPTY) extra","",null})
             check(!LockFreezePolicy.quietUid(s));
+        check(LockFreezePolicy.eligibleUid("10 (SERVICE)",true));
+        check(!LockFreezePolicy.eligibleUid("10 (SERVICE)",false));
+        for(String state:new String[]{"2 (TOP)","4 (FOREGROUND_SERVICE)","5 (BOUND_FOREGROUND_SERVICE)","11 (RECEIVER)","UNKNOWN"})
+            check(!LockFreezePolicy.eligibleUid(state,true));
+        LockFreezePolicy.Rule legacy=LockFreezePolicy.Rule.decode("10234:123456");
+        check(legacy.delay==0&&!legacy.strict&&legacy.seconds(60)==60);
+        LockFreezePolicy.Rule strict=LockFreezePolicy.Rule.decode("10234:123456;30;1");
+        check(strict.strict&&strict.seconds(60)==30);
+        check(strict.equals(LockFreezePolicy.Rule.decode(strict.encode())));
+        check(!strict.equals(legacy));
+        for(String invalid:new String[]{"bad","10234:0","10234:123;9;1","10234:123;30;2","10234:123;30;1;extra"}){
+            try{LockFreezePolicy.Rule.decode(invalid);throw new AssertionError("invalid rule accepted");}
+            catch(IllegalArgumentException expected){n++;}
+        }
+        java.util.Map<String,LockFreezePolicy.Rule> rules=new java.util.TreeMap<>();
+        rules.put("alipay",strict);rules.put("taobao",legacy);
+        rules.put("third",new LockFreezePolicy.Rule("10235:1",30,false));
+        java.util.SortedMap<Integer,java.util.Map<String,LockFreezePolicy.Rule>> groups=LockFreezePolicy.groups(rules,60);
+        check(groups.size()==2&&groups.firstKey()==30&&groups.lastKey()==60);
+        check(groups.get(30).size()==2&&groups.get(60).size()==1);
+        check(groups.get(30).get("alipay").strict);
+        check(LockFreezePolicy.groups(rules,30).size()==1);
         System.out.println("PASS "+n+" lock freeze delay, cancellation and activity protection cases");
     }
 }
