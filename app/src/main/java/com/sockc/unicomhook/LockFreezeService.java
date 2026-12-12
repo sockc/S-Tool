@@ -13,7 +13,7 @@ public final class LockFreezeService extends Service {
             STOP="com.sockc.unicomhook.LOCK_FREEZE_STOP";
     private static final int NOTICE=18201;
     static volatile boolean running;
-    static volatile String status="未启用";
+    static volatile String status="未启用",lastResult="暂无执行记录";
     private final LockFreezePolicy.Cycle cycle=new LockFreezePolicy.Cycle();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService work=Executors.newSingleThreadExecutor();
@@ -99,7 +99,7 @@ public final class LockFreezeService extends Service {
     private void fire(long token){
         if(!active||!cycle.claim(token,SystemClock.elapsedRealtime(),interactive(),locked()))return;
         clearTimers();
-        if(!quiet()){update("播放或通话保护，本次跳过");return;}
+        if(!quiet()){lastResult="播放或通话保护，本次跳过";update(lastResult);return;}
         Map<String,String> selected=store.snapshot();
         if(selected.size()>LockFreezePolicy.MAX_APPS){update("配置异常，本次跳过");return;}
         update("正在核验已选应用");
@@ -125,7 +125,8 @@ public final class LockFreezeService extends Service {
             }
         }finally{
             if(wake!=null&&wake.isHeld())wake.release();
-            final String result="已停止/原已停止 "+stopped+" · 跳过 "+skipped+" · 失败 "+failed;
+            final String result="已停止/原已停止 "+stopped+" · 跳过 "+skipped+" · 失败 "+failed+" · 未执行 "+Math.max(0,selected.size()-stopped-skipped-failed);
+            lastResult=result;
             main.post(()->{if(active&&cycle.current(token))update(result);});
         }
     }
