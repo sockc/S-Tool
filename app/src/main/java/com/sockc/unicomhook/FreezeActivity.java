@@ -134,6 +134,7 @@ public final class FreezeActivity extends ToolActivity {
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},18205);
             toast("请允许通知，再开启自动冻结");return;
         }
+        if(!FreezeRunStore.notifications(this)){toast("请在系统设置开启 S-Tool 智能冻结通知");return;}
         new AlertDialog.Builder(this).setTitle("开启智能冻结？")
                 .setMessage("仅对已选择的应用生效。显示可停止的服务通知；可独立开启开机恢复，异常退出后可手动恢复。冻结可能中断通知和后台任务。")
                 .setNegativeButton("取消",null).setPositiveButton("开启",(d,w)->{
