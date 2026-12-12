@@ -131,6 +131,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/FreezePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/LockFreezePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/ExitFreezePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/WakeFreezePolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -386,3 +387,11 @@ def exitFreezeVerify = tasks.register('verifyExitFreezePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.ExitFreezePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn exitFreezeVerify }
+
+// One-shot lock recheck policy regression.
+def wakeFreezeVerify = tasks.register('verifyWakeFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.WakeFreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn wakeFreezeVerify }
