@@ -49,7 +49,7 @@ final class ExitFreezeMonitor {
         }catch(Exception e){return false;}
     }
     private boolean unlocked(){return power!=null&&power.isInteractive()&&keyguard!=null&&!keyguard.isKeyguardLocked();}
-    private boolean quiet(){try{return audio!=null&&!audio.isMusicActive()&&audio.getMode()==AudioManager.MODE_NORMAL;}catch(Exception e){return false;}}
+    private boolean quiet(){return FreezeProtection.quiet(context);}
     void start(){enabled=true;refresh();}
     void pause(){session=null;if(pending!=null){main.removeCallbacks(pending);pending=null;}status="等待亮屏解锁";}
     void close(){enabled=false;pause();status="未运行";}
