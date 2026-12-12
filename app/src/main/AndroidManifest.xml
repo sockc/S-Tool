@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
 
     <queries>
         <package android:name="com.autonavi.minimap" />
@@ -49,7 +50,7 @@
         <activity android:name=".TemplateActivity" android:exported="false" />
         <activity android:name=".FreezeActivity" android:exported="false" />
         <service android:name=".LockFreezeService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled screen-off delayed app freeze; one-shot event monitoring with visible stop control" />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled screen-off and foreground-exit delayed app freeze; visible stop control" />
         </service>
         <receiver android:name=".FirewallPackageReceiver" android:exported="false">
             <intent-filter>
