@@ -15,6 +15,7 @@ final class ExitFreezeMonitor {
     private final Context context;
     private final Handler main;
     private final ExecutorService work;
+    private final Runnable rootFailure;
     private final ExitFreezeStore store;
     private final PowerManager power;
     private final KeyguardManager keyguard;
@@ -34,8 +35,8 @@ final class ExitFreezeMonitor {
             for(String pkg:rules.keySet())trackers.put(pkg,new ExitFreezePolicy.Tracker());
         }
     }
-    ExitFreezeMonitor(Context c,Handler main,ExecutorService work){
-        context=c;this.main=main;this.work=work;store=new ExitFreezeStore(c);
+    ExitFreezeMonitor(Context c,Handler main,ExecutorService work,Runnable rootFailure){
+        context=c;this.main=main;this.work=work;this.rootFailure=rootFailure;store=new ExitFreezeStore(c);
         power=c.getSystemService(PowerManager.class);keyguard=c.getSystemService(KeyguardManager.class);
         audio=c.getSystemService(AudioManager.class);usage=c.getSystemService(UsageStatsManager.class);
     }
@@ -118,7 +119,8 @@ final class ExitFreezeMonitor {
                         &&unlocked()&&quiet()&&permitted(context)&&store.matches(target,rule)
                         &&entry.getValue().current(token)&&noNewResume(pkg,stoppedAt));
                 if(result==FreezePolicy.State.STOPPED)status="退出冻结已核验："+target.label;
-            }catch(Exception e){status="退出冻结核验失败，本次不重试";}
+            }catch(RootCommandRunner.Failure e){status="Root 命令失败，停止自动冻结";rootFailure.run();return;}
+            catch(Exception e){status="退出冻结核验失败，本次不重试";}
         }
     }
     private boolean noNewResume(String pkg,long stoppedAt){
