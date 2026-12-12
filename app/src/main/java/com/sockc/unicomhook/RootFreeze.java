@@ -32,7 +32,7 @@ final class RootFreeze {
     private static boolean protectedRole(Context c,String pkg){
         PackageManager pm=c.getPackageManager();
         Intent home=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
-        if(!pm.queryIntentActivities(home,0).stream().noneMatch(r->r.activityInfo!=null&&pkg.equals(r.activityInfo.packageName)))return true;
+        for(ResolveInfo info:pm.queryIntentActivities(home,0))if(info.activityInfo!=null&&pkg.equals(info.activityInfo.packageName))return true;
         if(componentMatches(Settings.Secure.getString(c.getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD),pkg)
                 ||componentMatches(Settings.Secure.getString(c.getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),pkg)
                 ||componentMatches(Settings.Secure.getString(c.getContentResolver(),"enabled_notification_listeners"),pkg))return true;
@@ -40,7 +40,7 @@ final class RootFreeze {
         if(telecom!=null&&pkg.equals(telecom.getDefaultDialerPackage()))return true;
         if(pkg.equals(Telephony.Sms.getDefaultSmsPackage(c)))return true;
         DevicePolicyManager dpm=c.getSystemService(DevicePolicyManager.class);
-        if(dpm!=null&&dpm.packageHasActiveAdmins(pkg))return true;
+        if(dpm!=null){List<ComponentName> admins=dpm.getActiveAdmins();if(admins!=null)for(ComponentName admin:admins)if(pkg.equals(admin.getPackageName()))return true;}
         return Arrays.asList("com.topjohnwu.magisk","me.weishu.kernelsu","me.bmax.apatch","org.lsposed.manager","com.zzzmode.appopsx","github.tornaco.android.thanos","com.android.vending").contains(pkg);
     }
     static Target resolve(Context c,String pkg){
