@@ -74,13 +74,13 @@ final class RootFreeze {
         FreezePolicy.State state=FreezePolicy.parse(RootCommandRunner.run(FreezePolicy.inspectCommand(target.pkg,target.user),12),target.user);
         verify(c,target);return state;
     }
-    static FreezePolicy.State stopWhenLocked(Context c,Target target,java.util.function.BooleanSupplier allowed)throws Exception{
+    static FreezePolicy.State stopWhenLocked(Context c,Target target,boolean strict,java.util.function.BooleanSupplier allowed)throws Exception{
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
         FreezePolicy.State before=inspect(c,target);
         if(before!=FreezePolicy.State.NOT_STOPPED)return before;
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
         String state=RootCommandRunner.run("/system/bin/am get-uid-state "+target.uid,8);
-        if(!LockFreezePolicy.quietUid(state))return FreezePolicy.State.UNKNOWN;
+        if(!LockFreezePolicy.eligibleUid(state,strict))return FreezePolicy.State.UNKNOWN;
         verify(c,target);
         // Final cancellation and media/lock check just before the only mutation.
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
