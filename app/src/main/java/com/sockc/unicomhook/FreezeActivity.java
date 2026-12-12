@@ -59,7 +59,7 @@ public final class FreezeActivity extends ToolActivity {
     private boolean alive(){return !isFinishing()&&!isDestroyed();}
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     private void refreshLock(){
-        lockStatus.setText("锁屏延迟冻结 · "+lockStore.snapshot().size()+" 个应用\\n"+(LockFreezeService.running?LockFreezeService.status:"未启用"));
+        lockStatus.setText("锁屏延迟冻结 · "+lockStore.snapshot().size()+" 个应用\\n"+(LockFreezeService.running?LockFreezeService.status:"未启用")+"\n上次："+LockFreezeService.lastResult);
         lockToggle.setText(LockFreezeService.running?"停止自动冻结":"开启自动冻结");
         delayButton.setText("延迟 "+lockStore.delay()+" 秒");
     }
