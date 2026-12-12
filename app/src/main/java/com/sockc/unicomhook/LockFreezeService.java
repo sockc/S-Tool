@@ -25,6 +25,9 @@ public final class LockFreezeService extends Service {
     private PendingIntent alarm;
     private Runnable timer;
     private boolean registered;
+    private long screenOffAt;
+    private final SortedMap<Integer,Map<String,LockFreezePolicy.Rule>> groups=new TreeMap<>();
+    private Map<String,LockFreezePolicy.Rule> currentGroup=Collections.emptyMap();
     private volatile boolean active;
     private final BroadcastReceiver receiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent intent){
@@ -71,14 +74,21 @@ public final class LockFreezeService extends Service {
         if(timer!=null){main.removeCallbacks(timer);timer=null;}
         if(alarm!=null){if(alarms!=null)alarms.cancel(alarm);alarm.cancel();alarm=null;}
     }
-    private void cancel(){cycle.cancel();clearTimers();}
+    private void cancel(){cycle.cancel();clearTimers();groups.clear();currentGroup=Collections.emptyMap();}
     private void arm(){
         cancel();
         if(power==null||power.isInteractive()||store.snapshot().isEmpty()){update("未选择应用或屏幕仍亮");return;}
-        int delay=store.delay();
-        long token=cycle.arm(SystemClock.elapsedRealtime(),delay);
+        screenOffAt=SystemClock.elapsedRealtime();
+        try{groups.putAll(LockFreezePolicy.groups(store.rules(),store.delay()));}
+        catch(Exception e){update("配置异常，本次跳过");return;}
+        nextGroup();
+    }
+    private void nextGroup(){
+        if(!active||interactive()||groups.isEmpty())return;
+        int delay=groups.firstKey();currentGroup=groups.remove(delay);
+        long token=cycle.arm(screenOffAt,delay);
         timer=()->fire(token);
-        main.postDelayed(timer,delay*1000L);
+        main.postDelayed(timer,Math.max(0,cycle.deadline()-SystemClock.elapsedRealtime()));
         if(alarms!=null){
             Intent i=new Intent(ALARM).setPackage(getPackageName()).putExtra("cycle",token);
             alarm=PendingIntent.getBroadcast(this,18204,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
@@ -99,13 +109,13 @@ public final class LockFreezeService extends Service {
     private void fire(long token){
         if(!active||!cycle.claim(token,SystemClock.elapsedRealtime(),interactive(),locked()))return;
         clearTimers();
-        if(!quiet()){lastResult="播放或通话保护，本次跳过";update(lastResult);return;}
-        Map<String,String> selected=store.snapshot();
+        if(!quiet()){lastResult="播放或通话保护，本组跳过";update(lastResult);nextGroup();return;}
+        Map<String,LockFreezePolicy.Rule> selected=currentGroup;
         if(selected.size()>LockFreezePolicy.MAX_APPS){update("配置异常，本次跳过");return;}
         update("正在核验已选应用");
         work.execute(()->runCycle(token,selected));
     }
-    private void runCycle(long token,Map<String,String> selected){
+    private void runCycle(long token,Map<String,LockFreezePolicy.Rule> selected){
         int stopped=0,skipped=0,failed=0;
         long end=SystemClock.elapsedRealtime()+90000;
         PowerManager.WakeLock wake=null;
@@ -113,12 +123,12 @@ public final class LockFreezeService extends Service {
             if(!allowed(token))return;
             wake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"S-Tool:LockFreeze");
             wake.acquire(90000);
-            for(Map.Entry<String,String> row:selected.entrySet()){
+            for(Map.Entry<String,LockFreezePolicy.Rule> row:selected.entrySet()){
                 if(!allowed(token)||SystemClock.elapsedRealtime()>=end)break;
                 try{
                     RootFreeze.Target t=RootFreeze.resolve(this,row.getKey());
                     if(t==null||!store.matches(t,row.getValue())){skipped++;continue;}
-                    FreezePolicy.State state=RootFreeze.stopWhenLocked(this,t,()->allowed(token)
+                    FreezePolicy.State state=RootFreeze.stopWhenLocked(this,t,row.getValue().strict,()->allowed(token)
                             &&SystemClock.elapsedRealtime()<end&&store.matches(t,row.getValue()));
                     if(state==FreezePolicy.State.STOPPED)stopped++;else skipped++;
                 }catch(Exception e){failed++;} // no mutation retry in the same cycle
@@ -127,7 +137,7 @@ public final class LockFreezeService extends Service {
             if(wake!=null&&wake.isHeld())wake.release();
             final String result="已停止/原已停止 "+stopped+" · 跳过 "+skipped+" · 失败 "+failed+" · 未执行 "+Math.max(0,selected.size()-stopped-skipped-failed);
             lastResult=result;
-            main.post(()->{if(active&&cycle.current(token))update(result);});
+            main.post(()->{if(active&&cycle.current(token)){update(result);nextGroup();}});
         }
     }
     @Override public void onDestroy(){
