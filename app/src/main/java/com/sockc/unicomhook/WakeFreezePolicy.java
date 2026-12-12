@@ -10,6 +10,11 @@ final class WakeFreezePolicy {
     static boolean candidate(LockFreezePolicy.Rule rule,FreezePolicy.State state){
         return rule!=null&&rule.strict&&state==FreezePolicy.State.STOPPED;
     }
+    static String uidLabel(String output){
+        if(output==null)return "UNKNOWN";
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("[0-9]+ \\(([A-Z_]{1,40})\\)").matcher(output.trim());
+        return m.matches()?m.group(1):"UNKNOWN";
+    }
     static boolean retry(FreezePolicy.State state,String uidState){
         return state==FreezePolicy.State.NOT_STOPPED&&uidState!=null
                 &&LockFreezePolicy.eligibleUid(uidState,true)
