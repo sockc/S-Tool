@@ -19,7 +19,7 @@ public final class FreezeActivity extends ToolActivity {
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private LinearLayout body,rows;
     private EditText search;
-    private TextView status,lockStatus;
+    private TextView status,lockStatus,rootStatus;
     private Button lockToggle,delayButton;
     private LockFreezeStore lockStore;
     private ExitFreezeStore exitStore;
@@ -40,6 +40,9 @@ public final class FreezeActivity extends ToolActivity {
         lockToggle=new Button(this);delayButton=new Button(this);ToolUi.styleButton(lockToggle,false);ToolUi.styleButton(delayButton,false);
         ToolUi.addPair(actions,lockToggle,delayButton);lockBox.addView(actions);
         lockToggle.setOnClickListener(v->toggleService());delayButton.setOnClickListener(v->chooseDelay());
+        rootStatus=label("",12,ToolUi.MUTED,false);
+        lockBox.addView(rootStatus);
+        ToolUi.addEntry(lockBox,ToolUi.entry(this,"shield","检查 Root","仅点击时申请授权并核验",()->checkRoot()).root);
         add(lockBox,10);
         LinearLayout exitBox=ToolUi.group(this);
         ToolUi.addEntry(exitBox,ToolUi.entry(this,"apps","退出前台延迟冻结","独立应用策略 · 使用情况访问授权",()->openUsageSettings()).root);
@@ -74,10 +77,25 @@ public final class FreezeActivity extends ToolActivity {
     private boolean alive(){return !isFinishing()&&!isDestroyed();}
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     private void refreshLock(){
+        rootStatus.setText(FreezeRootStatus.describe());
         lockStatus.setText("锁屏延迟冻结 · "+lockStore.snapshot().size()+" 个应用\n"+(LockFreezeService.running?LockFreezeService.status:"未启用")+"\n上次："+LockFreezeService.lastResult);
         lockStatus.append("\n退出冻结 · "+exitStore.rules().size()+" 个应用 · "+(LockFreezeService.running?ExitFreezeMonitor.status:ExitFreezeMonitor.permitted(this)?"待开启":"未授权"));
-        lockToggle.setText(LockFreezeService.running?"停止自动冻结":"开启自动冻结");
+        lockToggle.setText(LockFreezeService.running?"停止自动冻结":"开启 / 恢复自动冻结");
         delayButton.setText("延迟 "+lockStore.delay()+" 秒");
+    }
+    private void checkRoot(){
+        if(busy||!resumed)return;
+        busy=true;render();
+        WORK.execute(()->{
+            boolean ok=false;
+            try{FreezeRootStatus.run("true",12);ok=true;}catch(Exception ignored){}
+            final boolean result=ok;
+            runOnUiThread(()->{
+                if(!alive())return;
+                busy=false;render();
+                if(resumed)toast(result?"Root 核验成功":FreezeRootStatus.describe());
+            });
+        });
     }
     private void chooseDelay(){
         int selected=0;String[] labels=new String[LockFreezePolicy.DELAYS.length];
@@ -103,7 +121,7 @@ public final class FreezeActivity extends ToolActivity {
                     busy=true;render();
                     WORK.execute(()->{
                         String failure=null;
-                        try{RootCommandRunner.run("true",12);}catch(Exception e){failure=e.getMessage()==null?"Root 授权失败":e.getMessage();}
+                        try{FreezeRootStatus.run("true",12);}catch(Exception e){failure=FreezeRootStatus.describe();}
                         final String error=failure;
                         runOnUiThread(()->{
                             if(!alive())return;busy=false;render();
@@ -235,6 +253,7 @@ public final class FreezeActivity extends ToolActivity {
         WORK.execute(()->{
             FreezePolicy.State state=FreezePolicy.State.UNKNOWN;String error=null;
             try{state=stop?RootFreeze.stop(getApplicationContext(),target):RootFreeze.inspect(getApplicationContext(),target);}
+            catch(RootCommandRunner.Failure e){error=FreezeRootStatus.describe();}
             catch(Exception e){error=e.getMessage()==null?"Root 操作失败":e.getMessage();}
             final FreezePolicy.State result=state;final String failure=error;
             runOnUiThread(()->{
