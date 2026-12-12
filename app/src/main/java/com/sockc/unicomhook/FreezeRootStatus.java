@@ -5,17 +5,20 @@ import java.util.Date;
 
 /** Last observed result, not a promise of permanent root authorization. */
 final class FreezeRootStatus {
-    private static volatile String status="尚未核验";
-    private static volatile long at;
+    private static final class Observation {
+        final String status;final long at;
+        Observation(String status,long at){this.status=status;this.at=at;}
+    }
+    private static volatile Observation last=new Observation("尚未核验",0);
     private FreezeRootStatus(){}
     static synchronized String run(String command,int seconds)throws Exception{
         try{
             String result=RootCommandRunner.run(command,seconds);
-            status="最近 Root 核验成功";at=System.currentTimeMillis();return result;
+            last=new Observation("最近 Root 核验成功",System.currentTimeMillis());return result;
         }catch(RootCommandRunner.Failure e){
-            status=message(e.reason);at=System.currentTimeMillis();throw e;
+            last=new Observation(message(e.reason),System.currentTimeMillis());throw e;
         }catch(Exception e){
-            status="Root 执行异常，状态未知";at=System.currentTimeMillis();throw e;
+            last=new Observation("Root 执行异常，状态未知",System.currentTimeMillis());throw e;
         }
     }
     static String message(RootCommandRunner.Reason reason){
@@ -28,7 +31,8 @@ final class FreezeRootStatus {
             default:return "Root 命令执行失败";
         }
     }
-    static synchronized String describe(){
-        return at<=0?status:status+" · "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(at));
+    static String describe(){
+        Observation observed=last;
+        return observed.at<=0?observed.status:observed.status+" · "+DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(observed.at));
     }
 }
