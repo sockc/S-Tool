@@ -129,6 +129,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/TemplatePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/TemplateBackupPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FreezePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/LockFreezePolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -368,3 +369,11 @@ def freezeVerify = tasks.register('verifyFreezePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.FreezePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeVerify }
+
+// Lock cycle and active-process guard regression.
+def lockFreezeVerify = tasks.register('verifyLockFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.LockFreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn lockFreezeVerify }
