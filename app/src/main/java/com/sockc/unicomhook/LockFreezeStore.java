@@ -47,6 +47,24 @@ final class LockFreezeStore {
         if(!rows.containsKey(t.pkg)&&rows.size()>=LockFreezePolicy.MAX_APPS)return false;
         return prefs.edit().putString(key,new LockFreezePolicy.Rule(identity(t),0,false).encode()).commit();
     }
+    /** Apply only explicit changed rows in one commit; keep untouched independent settings. */
+    synchronized boolean batch(Context c,Map<RootFreeze.Target,Boolean> changes){
+        Map<String,String> before=snapshot(),after=new TreeMap<>(before);
+        for(Map.Entry<RootFreeze.Target,Boolean> change:changes.entrySet()){
+            RootFreeze.Target t=change.getKey();
+            if(t==null||change.getValue()==null)return false;
+            if(change.getValue()){
+                if(!t.same(RootFreeze.resolve(c,t.pkg)))return false;
+                if(!selected(t))after.put(t.pkg,new LockFreezePolicy.Rule(identity(t),0,false).encode());
+            }else if(selected(t))after.remove(t.pkg);
+        }
+        if(after.size()>LockFreezePolicy.MAX_APPS)return false;
+        SharedPreferences.Editor edit=prefs.edit();
+        for(String pkg:before.keySet())if(!after.containsKey(pkg))edit.remove(PREFIX+pkg);
+        for(Map.Entry<String,String> entry:after.entrySet())
+            if(!entry.getValue().equals(before.get(entry.getKey())))edit.putString(PREFIX+entry.getKey(),entry.getValue());
+        return edit.commit();
+    }
     boolean configure(Context c,RootFreeze.Target t,int delay,boolean strict){
         if(!t.same(RootFreeze.resolve(c,t.pkg))||!selected(t))return false;
         return prefs.edit().putString(PREFIX+t.pkg,new LockFreezePolicy.Rule(identity(t),delay,strict).encode()).commit();
