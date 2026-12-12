@@ -3,6 +3,7 @@ package com.sockc.unicomhook;
 import android.app.AppOpsManager;
 import android.app.KeyguardManager;
 import android.app.usage.UsageEvents;
+import android.app.usage.UsageEventsQuery;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.media.AudioManager;
@@ -78,6 +79,16 @@ final class ExitFreezeMonitor {
         for(ExitFreezePolicy.Tracker t:s.trackers.values())t.reset();
         s.lastStop.clear();s.wall=System.currentTimeMillis();s.elapsed=SystemClock.elapsedRealtime();status=why;
     }
+    private UsageEvents query(long begin,long end,String[] packages,boolean resumeOnly){
+        if(usage==null||packages.length==0||begin>=end)return null;
+        if(Build.VERSION.SDK_INT>=35){
+            UsageEventsQuery.Builder builder=new UsageEventsQuery.Builder(begin,end).setPackageNames(packages);
+            if(resumeOnly)builder.setEventTypes(UsageEvents.Event.ACTIVITY_RESUMED);
+            else builder.setEventTypes(UsageEvents.Event.ACTIVITY_RESUMED,UsageEvents.Event.ACTIVITY_STOPPED);
+            return usage.queryEvents(builder.build());
+        }
+        return usage.queryEvents(begin,end);
+    }
     private void tick(Session s)throws Exception{
         if(session!=s)return;
         if(!FreezeRunStore.notifications(context)){main.post(()->{if(session==s){pause();status="通知已关闭，暂停退出冻结";}});return;}
@@ -89,7 +100,7 @@ final class ExitFreezeMonitor {
             reset(s,"观察间隔或系统时间变化，重新确认");return;
         }
         if(usage==null){reset(s,"系统事件不可用");return;}
-        UsageEvents events=usage.queryEvents(s.wall,now);
+        UsageEvents events=query(s.wall,now,s.rules.keySet().toArray(new String[0]),false);
         if(events==null){reset(s,"系统事件不可用");return;}
         UsageEvents.Event event=new UsageEvents.Event();int count=0;
         while(events.hasNextEvent()){
@@ -128,7 +139,7 @@ final class ExitFreezeMonitor {
         try{
             long now=System.currentTimeMillis();
             if(usage==null||now<stoppedAt||now-stoppedAt>360000)return false;
-            UsageEvents events=usage.queryEvents(stoppedAt,now);
+            UsageEvents events=query(stoppedAt,now,new String[]{pkg},true);
             if(events==null)return false;
             UsageEvents.Event e=new UsageEvents.Event();int count=0;
             while(events.hasNextEvent()){
