@@ -22,11 +22,12 @@ public final class FreezeActivity extends ToolActivity {
     private TextView status,lockStatus;
     private Button lockToggle,delayButton;
     private LockFreezeStore lockStore;
+    private ExitFreezeStore exitStore;
     private List<RootFreeze.Target> apps=Collections.emptyList();
     private final Map<String,FreezePolicy.State> observed=new HashMap<>();
     private boolean busy,resumed;
     @Override protected void onCreate(Bundle state){
-        super.onCreate(state);ToolUi.window(this);lockStore=new LockFreezeStore(this);
+        super.onCreate(state);ToolUi.window(this);lockStore=new LockFreezeStore(this);exitStore=new ExitFreezeStore(this);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(ToolUi.color(this,ToolUi.BG));
         body=ToolUi.column(this);body.setPadding(dp(16),dp(12),dp(16),dp(16));scroll.addView(body);setContentView(scroll);
         TextView back=label("‹ 返回",15,ToolUi.ACCENT,true);back.setMinHeight(dp(48));back.setGravity(android.view.Gravity.CENTER_VERTICAL);back.setFocusable(true);back.setOnClickListener(v->finish());add(back,0);
@@ -40,6 +41,9 @@ public final class FreezeActivity extends ToolActivity {
         ToolUi.addPair(actions,lockToggle,delayButton);lockBox.addView(actions);
         lockToggle.setOnClickListener(v->toggleService());delayButton.setOnClickListener(v->chooseDelay());
         add(lockBox,10);
+        LinearLayout exitBox=ToolUi.group(this);
+        ToolUi.addEntry(exitBox,ToolUi.entry(this,"apps","退出前台延迟冻结","独立应用策略 · 使用情况访问授权",()->openUsageSettings()).root);
+        add(exitBox,6);
         add(label("锁屏后至少等待设定时间，亮屏取消未执行任务。只处理已选应用，活动服务及播放/通话时跳过。系统省电可能延后执行。",12,ToolUi.MUTED,false),6);
         search=new EditText(this);search.setSingleLine(true);search.setHint("搜索应用名称或包名");ToolUi.styleInput(search);add(search,10);
         status=label("正在读取应用…",12,ToolUi.MUTED,false);add(status,5);
@@ -51,7 +55,7 @@ public final class FreezeActivity extends ToolActivity {
         });
         load();
     }
-    @Override protected void onResume(){super.onResume();resumed=true;if(lockStatus!=null)refreshLock();}
+    @Override protected void onResume(){super.onResume();resumed=true;if(lockStatus!=null){refreshLock();refreshExitService();}}
     @Override protected void onPause(){resumed=false;super.onPause();}
     private int dp(int n){return ToolUi.dp(this,n);}
     private TextView label(String t,int size,int token,boolean bold){return ToolUi.text(this,t,size,token,bold?Typeface.BOLD:Typeface.NORMAL);}
@@ -60,6 +64,7 @@ public final class FreezeActivity extends ToolActivity {
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     private void refreshLock(){
         lockStatus.setText("锁屏延迟冻结 · "+lockStore.snapshot().size()+" 个应用\n"+(LockFreezeService.running?LockFreezeService.status:"未启用")+"\n上次："+LockFreezeService.lastResult);
+        lockStatus.append("\n退出冻结 · "+exitStore.rules().size()+" 个应用 · "+(LockFreezeService.running?ExitFreezeMonitor.status:ExitFreezeMonitor.permitted(this)?"待开启":"未授权"));
         lockToggle.setText(LockFreezeService.running?"停止自动冻结":"开启自动冻结");
         delayButton.setText("延迟 "+lockStore.delay()+" 秒");
     }
@@ -75,12 +80,13 @@ public final class FreezeActivity extends ToolActivity {
     private void toggleService(){
         if(busy||!resumed)return;
         if(LockFreezeService.running){stopService(new Intent(this,LockFreezeService.class));lockToggle.setText("正在停止…");lockToggle.postDelayed(()->{if(alive())refreshLock();},400);return;}
-        if(lockStore.snapshot().isEmpty()){toast("先选择至少一个锁屏冻结应用");return;}
+        if(lockStore.snapshot().isEmpty()&&exitStore.rules().isEmpty()){toast("先选择至少一个自动冻结应用");return;}
+        if(lockStore.snapshot().isEmpty()&&!ExitFreezeMonitor.permitted(this)){openUsageSettings();return;}
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},18205);
             toast("请允许通知，再开启自动冻结");return;
         }
-        new AlertDialog.Builder(this).setTitle("开启锁屏延迟冻结？")
+        new AlertDialog.Builder(this).setTitle("开启智能冻结？")
                 .setMessage("仅对已选择的应用生效。会显示可停止的常驻服务通知；重启或服务被系统终止后需要重新开启。冻结可能中断通知和后台任务。")
                 .setNegativeButton("取消",null).setPositiveButton("开启",(d,w)->{
                     busy=true;render();
@@ -101,12 +107,13 @@ public final class FreezeActivity extends ToolActivity {
     private void manage(RootFreeze.Target target){
         if(busy||!resumed)return;
         boolean selected=lockStore.selected(target);
-        String[] items=selected?new String[]{"检查 / 手动冻结","取消锁屏冻结","独立冻结策略","冻结记录"}:new String[]{"检查 / 手动冻结","加入锁屏冻结","冻结记录"};
+        String[] items=selected?new String[]{"检查 / 手动冻结","取消锁屏冻结","独立锁屏策略","退出前台冻结","冻结记录"}:new String[]{"检查 / 手动冻结","加入锁屏冻结","退出前台冻结","冻结记录"};
         new AlertDialog.Builder(this).setTitle(target.label)
                 .setItems(items,(d,w)->{
                     if(w==0){run(target,false);return;}
                     if(w==2&&selected){configure(target);return;}
-                    if(w==(selected?3:2)){new AlertDialog.Builder(this).setTitle(target.label+" · 冻结记录")
+                    if(w==(selected?3:2)){configureExit(target);return;}
+                    if(w==(selected?4:3)){new AlertDialog.Builder(this).setTitle(target.label+" · 冻结记录")
                             .setMessage(FreezeHistory.describe(this,target)).setPositiveButton("关闭",null).show();return;}
                     if(selected){if(!lockStore.set(this,target,false))toast("保存失败");render();return;}
                     new AlertDialog.Builder(this).setTitle("加入锁屏冻结？")
@@ -138,9 +145,47 @@ public final class FreezeActivity extends ToolActivity {
                     render();
                 }).show();
     }
+    private void openUsageSettings(){
+        if(Build.VERSION.SDK_INT<29){toast("退出冻结需要 Android 10 或更高版本");return;}
+        if(ExitFreezeMonitor.permitted(this)){toast("使用情况访问已授权");return;}
+        new AlertDialog.Builder(this).setTitle("授权使用情况访问")
+                .setMessage("用于识别已选应用进入前台和界面不可见事件。仅在亮屏期间检测，不保存使用轨迹、不上传数据。可在系统设置随时撤销。")
+                .setNegativeButton("取消",null).setPositiveButton("打开设置",(d,w)->{
+                    try{startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));}
+                    catch(Exception e){toast("请在系统设置中手动授权 S-Tool 使用情况访问");}
+                }).show();
+    }
+    private void refreshExitService(){
+        if(LockFreezeService.running)try{
+            startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.REFRESH_EXIT));
+        }catch(Exception ignored){}
+    }
+    private void configureExit(RootFreeze.Target target){
+        if(Build.VERSION.SDK_INT<29){toast("退出冻结需要 Android 10 或更高版本");return;}
+        LockFreezePolicy.Rule old=exitStore.rule(target);
+        String[] labels=new String[LockFreezePolicy.DELAYS.length+1];labels[0]="关闭";
+        int checked=0;
+        for(int i=0;i<LockFreezePolicy.DELAYS.length;i++){
+            int seconds=LockFreezePolicy.DELAYS[i];labels[i+1]=seconds+" 秒";
+            if(old!=null&&old.delay==seconds)checked=i+1;
+        }
+        new AlertDialog.Builder(this).setTitle(target.label+" · 退出前台冻结")
+                .setSingleChoiceItems(labels,checked,(d,w)->{
+                    d.dismiss();int seconds=w==0?0:LockFreezePolicy.DELAYS[w-1];
+                    if(seconds==0){if(!exitStore.set(this,target,0))toast("保存失败");refreshExitService();render();return;}
+                    new AlertDialog.Builder(this).setTitle("确认退出冻结？")
+                            .setMessage("应用界面不可见后至少等待 "+seconds+" 秒，再核验是否可以停止。重新打开取消；锁屏转交独立锁屏策略。可能中断后台消息和任务。")
+                            .setNegativeButton("取消",null).setPositiveButton("开启",(a,b)->{
+                                if(!exitStore.set(this,target,seconds)){toast("应用身份已变化、保存失败或已达到 20 个上限");return;}
+                                refreshExitService();render();
+                                if(!ExitFreezeMonitor.permitted(this))openUsageSettings();
+                            }).show();
+                }).setNegativeButton("取消",null).show();
+    }
     private String ruleLabel(RootFreeze.Target t){
-        LockFreezePolicy.Rule rule=lockStore.rule(t);
-        return rule==null?"":("锁屏 "+rule.seconds(lockStore.delay())+" 秒"+(rule.strict?" · 严格":"")+" · ");
+        LockFreezePolicy.Rule rule=lockStore.rule(t),exit=exitStore.rule(t);
+        return (rule==null?"":("锁屏 "+rule.seconds(lockStore.delay())+" 秒"+(rule.strict?" · 严格":"")+" · "))
+                +(exit==null?"":"退出 "+exit.delay+" 秒 · ");
     }
     private void load(){
         busy=true;
