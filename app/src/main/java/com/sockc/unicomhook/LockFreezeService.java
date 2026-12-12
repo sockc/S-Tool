@@ -7,10 +7,11 @@ import android.os.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Explicitly enabled, user-visible service. No boot startup, no repeated polling. */
+/** Explicitly enabled, user-visible service with opt-in boot recovery. */
 public final class LockFreezeService extends Service {
-    private static final String CHANNEL="s_tool_lock_freeze", ALARM="com.sockc.unicomhook.LOCK_FREEZE_DUE",
-            STOP="com.sockc.unicomhook.LOCK_FREEZE_STOP";
+    static final String CHANNEL="s_tool_lock_freeze", STOP="com.sockc.unicomhook.LOCK_FREEZE_STOP",
+            BOOT="com.sockc.unicomhook.LOCK_FREEZE_BOOT";
+    private static final String ALARM="com.sockc.unicomhook.LOCK_FREEZE_DUE";
     private static final int NOTICE=18201;
     static volatile boolean running;
     static volatile String status="未启用",lastResult="暂无执行记录";
@@ -18,6 +19,7 @@ public final class LockFreezeService extends Service {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService work=Executors.newSingleThreadExecutor();
     private LockFreezeStore store;
+    private FreezeRunStore runStore;
     private ExitFreezeMonitor exit;
     static final String REFRESH_EXIT="com.sockc.unicomhook.REFRESH_EXIT";
     private PowerManager power;
@@ -44,23 +46,28 @@ public final class LockFreezeService extends Service {
     };
     @Override public void onCreate(){
         super.onCreate();
-        store=new LockFreezeStore(this);exit=new ExitFreezeMonitor(this,main,work,this::haltRoot);power=getSystemService(PowerManager.class);
+        store=new LockFreezeStore(this);runStore=new FreezeRunStore(this);exit=new ExitFreezeMonitor(this,main,work,this::haltRoot);power=getSystemService(PowerManager.class);
         keyguard=getSystemService(KeyguardManager.class);audio=getSystemService(AudioManager.class);
         alarms=getSystemService(AlarmManager.class);
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL,"锁屏冻结",NotificationManager.IMPORTANCE_LOW));
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
-        if(intent==null||STOP.equals(intent.getAction())){active=false;cancel();if(exit!=null)exit.close();stopSelf();return START_NOT_STICKY;}
+        if(intent==null||STOP.equals(intent.getAction())){runStore.stopped("已手动停止");active=false;cancel();if(exit!=null)exit.close();stopSelf();return START_NOT_STICKY;}
         if(active){if(REFRESH_EXIT.equals(intent.getAction()))exit.refresh();return START_NOT_STICKY;}
         if(REFRESH_EXIT.equals(intent.getAction())){stopSelf();return START_NOT_STICKY;}
+        final boolean restored=BOOT.equals(intent.getAction());
         try{
             startForeground(NOTICE,notification("等待下次锁屏"));
+            if(restored&&!runStore.canRestore()){runStore.note("开机恢复已取消");stopSelf();return START_NOT_STICKY;}
+            if(!FreezeRunStore.notifications(this)){runStore.stopped("通知已关闭，无法启动");stopSelf();return START_NOT_STICKY;}
             IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_USER_PRESENT);f.addAction(ALARM);
             if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);
             else registerReceiver(receiver,f);
-            registered=true;active=true;running=true;update("等待下次锁屏");exit.start();
-        }catch(Exception e){active=false;running=false;status="服务启动失败";stopSelf();}
+            registered=true;
+            if(!runStore.started(restored?"开机已恢复，等待首次冻结核验":"服务已开启"))throw new IllegalStateException("运行设置保存失败");
+            active=true;running=true;update("等待下次锁屏");exit.start();
+        }catch(Exception e){active=false;running=false;status="服务启动失败";runStore.stopped(status);stopSelf();}
         return START_NOT_STICKY;
     }
     private Notification notification(String message){
@@ -118,7 +125,7 @@ public final class LockFreezeService extends Service {
         return FreezeProtection.quiet(this);
     }
     private boolean allowed(long token){
-        return active&&cycle.current(token)&&!interactive()&&locked()&&quiet();
+        return active&&cycle.current(token)&&!interactive()&&locked()&&quiet()&&FreezeRunStore.notifications(this);
     }
     private void fire(long token){
         if(!active||!cycle.claim(token,SystemClock.elapsedRealtime(),interactive(),locked()))return;
@@ -134,6 +141,7 @@ public final class LockFreezeService extends Service {
     }
     private void haltRoot(){
         active=false;lastResult="Root 命令失败，自动冻结已停止；请重新授权后开启";
+        runStore.stopped(lastResult);
         main.post(()->{cancel();if(exit!=null)exit.close();stopSelf();});
     }
     private void runCycle(long token,Map<String,LockFreezePolicy.Rule> selected,boolean recheck,WakeFreezePolicy.Budget budget){
