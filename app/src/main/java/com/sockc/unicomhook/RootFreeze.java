@@ -69,12 +69,12 @@ final class RootFreeze {
     private static void verify(Context c,Target target)throws IOException{
         if(target==null||!target.same(resolve(c,target.pkg)))throw new IOException("应用身份或保护状态已变化");
     }
-    static FreezePolicy.State inspect(Context c,Target target)throws Exception{
+    static synchronized FreezePolicy.State inspect(Context c,Target target)throws Exception{
         verify(c,target);
         FreezePolicy.State state=FreezePolicy.parse(RootCommandRunner.run(FreezePolicy.inspectCommand(target.pkg,target.user),12),target.user);
-        verify(c,target);return state;
+        verify(c,target);FreezeHistory.observe(c,target,state,false);return state;
     }
-    static FreezePolicy.State stopWhenLocked(Context c,Target target,boolean strict,java.util.function.BooleanSupplier allowed)throws Exception{
+    static synchronized FreezePolicy.State stopWhenLocked(Context c,Target target,boolean strict,java.util.function.BooleanSupplier allowed)throws Exception{
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
         FreezePolicy.State before=inspect(c,target);
         if(before!=FreezePolicy.State.NOT_STOPPED)return before;
@@ -85,14 +85,18 @@ final class RootFreeze {
         // Final cancellation and media/lock check just before the only mutation.
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
         RootCommandRunner.run(FreezePolicy.stopCommand(target.pkg,target.user),12);
-        return inspect(c,target);
+        FreezePolicy.State after=inspect(c,target);
+        FreezeHistory.observe(c,target,after,true);
+        return after;
     }
-    static FreezePolicy.State stop(Context c,Target target)throws Exception{
+    static synchronized FreezePolicy.State stop(Context c,Target target)throws Exception{
         FreezePolicy.State before=inspect(c,target);
         if(before==FreezePolicy.State.STOPPED)return before;
         if(!FreezePolicy.canStop(before))throw new IOException("应用已挂起、不可用或状态无法确认；不修改现有冻结方式");
         verify(c,target);
         RootCommandRunner.run(FreezePolicy.stopCommand(target.pkg,target.user),12);
-        return inspect(c,target);
+        FreezePolicy.State after=inspect(c,target);
+        FreezeHistory.observe(c,target,after,true);
+        return after;
     }
 }
