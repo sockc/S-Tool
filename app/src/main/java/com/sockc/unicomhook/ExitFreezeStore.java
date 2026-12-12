@@ -21,8 +21,10 @@ final class ExitFreezeStore {
     }
     LockFreezePolicy.Rule rule(RootFreeze.Target t){
         if(t==null)return null;
-        LockFreezePolicy.Rule r=rules().get(t.pkg);
-        return r!=null&&identity(t).equals(r.identity)?r:null;
+        try{
+            LockFreezePolicy.Rule r=LockFreezePolicy.Rule.decode(prefs.getString(t.pkg,null));
+            return !r.strict&&r.delay!=0&&identity(t).equals(r.identity)?r:null;
+        }catch(Exception e){return null;}
     }
     boolean matches(RootFreeze.Target t,LockFreezePolicy.Rule expected){return expected!=null&&expected.equals(rule(t));}
     boolean set(Context c,RootFreeze.Target t,int seconds){
