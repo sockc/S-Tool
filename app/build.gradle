@@ -134,6 +134,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/WakeFreezePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FreezeSafetyPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FreezeRootStatus.java'),
+            file('src/main/java/com/sockc/unicomhook/FreezeRunPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -405,3 +406,11 @@ def freezeSafetyVerify = tasks.register('verifyFreezeSafetyPolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.FreezeSafetyPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeSafetyVerify }
+
+// Boot restore opt-in and stop safety.
+def freezeRunVerify = tasks.register('verifyFreezeRunPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.FreezeRunPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeRunVerify }
