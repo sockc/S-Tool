@@ -58,7 +58,7 @@ final class ExitFreezeMonitor {
         if(!permitted(context)){status="使用情况访问未授权";return;}
         Map<String,LockFreezePolicy.Rule> rules=store.rules();
         if(rules.isEmpty()||rules.size()>LockFreezePolicy.MAX_APPS){status="未选择退出冻结应用";return;}
-        if(power==null||!power.isInteractive())return;
+        if(!unlocked())return;
         Session next=new Session(rules);session=next;schedule(next,0);
     }
     private void schedule(Session s,long delay){
@@ -81,7 +81,7 @@ final class ExitFreezeMonitor {
         if(session!=s)return;
         if(!permitted(context)){main.post(()->{if(session==s){pause();status="使用情况访问已撤销";}});return;}
         if(!store.rules().equals(s.rules)){main.post(()->{if(session==s)refresh();});return;}
-        if(!unlocked()){reset(s,"等待亮屏解锁");return;}
+        if(!unlocked()){main.post(()->{if(session==s)pause();});return;}
         long now=System.currentTimeMillis(),elapsed=SystemClock.elapsedRealtime();
         if(elapsed-s.elapsed>ExitFreezePolicy.MAX_GAP_MS||now<s.wall||Math.abs((now-s.wall)-(elapsed-s.elapsed))>2000){
             reset(s,"观察间隔或系统时间变化，重新确认");return;
@@ -98,8 +98,8 @@ final class ExitFreezeMonitor {
             if(event.getEventType()==UsageEvents.Event.ACTIVITY_RESUMED){
                 t.resumed(event.getClassName());s.lastStop.remove(event.getPackageName());
             }else if(event.getEventType()==UsageEvents.Event.ACTIVITY_STOPPED){
-                t.stopped(event.getClassName(),elapsed,s.rules.get(event.getPackageName()).delay);
-                s.lastStop.put(event.getPackageName(),event.getTimeStamp());
+                if(t.stopped(event.getClassName(),elapsed,s.rules.get(event.getPackageName()).delay))
+                    s.lastStop.put(event.getPackageName(),event.getTimeStamp());
             }
         }
         s.wall=now;s.elapsed=elapsed;
