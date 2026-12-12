@@ -31,6 +31,8 @@ public final class LockFreezeService extends Service {
     private final SortedMap<Integer,Map<String,LockFreezePolicy.Rule>> groups=new TreeMap<>();
     private Map<String,LockFreezePolicy.Rule> currentGroup=Collections.emptyMap();
     private volatile boolean active;
+    private WakeFreezePolicy.Budget recheckBudget;
+    private boolean recheckGroup;
     private final BroadcastReceiver receiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent intent){
             String action=intent.getAction();
@@ -42,7 +44,7 @@ public final class LockFreezeService extends Service {
     };
     @Override public void onCreate(){
         super.onCreate();
-        store=new LockFreezeStore(this);exit=new ExitFreezeMonitor(this,main,work);power=getSystemService(PowerManager.class);
+        store=new LockFreezeStore(this);exit=new ExitFreezeMonitor(this,main,work,this::haltRoot);power=getSystemService(PowerManager.class);
         keyguard=getSystemService(KeyguardManager.class);audio=getSystemService(AudioManager.class);
         alarms=getSystemService(AlarmManager.class);
         getSystemService(NotificationManager.class).createNotificationChannel(
@@ -78,19 +80,28 @@ public final class LockFreezeService extends Service {
         if(timer!=null){main.removeCallbacks(timer);timer=null;}
         if(alarm!=null){if(alarms!=null)alarms.cancel(alarm);alarm.cancel();alarm=null;}
     }
-    private void cancel(){cycle.cancel();clearTimers();groups.clear();currentGroup=Collections.emptyMap();}
+    private void cancel(){cycle.cancel();clearTimers();groups.clear();currentGroup=Collections.emptyMap();recheckBudget=null;recheckGroup=false;}
     private void arm(){
         cancel();
         if(power==null||power.isInteractive()||store.snapshot().isEmpty()){update("未选择应用或屏幕仍亮");return;}
         screenOffAt=SystemClock.elapsedRealtime();
+        recheckBudget=store.recheck()?new WakeFreezePolicy.Budget():null;
         try{groups.putAll(LockFreezePolicy.groups(store.rules(),store.delay()));}
         catch(Exception e){update("配置异常，本次跳过");return;}
         nextGroup();
     }
     private void nextGroup(){
-        if(!active||interactive()||groups.isEmpty())return;
-        int delay=groups.firstKey();currentGroup=groups.remove(delay);
-        long token=cycle.arm(screenOffAt,delay);
+        if(!active||interactive())return;
+        final int delay;final long base;
+        if(!groups.isEmpty()){
+            delay=groups.firstKey();currentGroup=groups.remove(delay);base=screenOffAt;recheckGroup=false;
+        }else{
+            if(recheckBudget==null||!store.recheck())return;
+            currentGroup=recheckBudget.take();recheckBudget=null;
+            if(currentGroup.isEmpty())return;
+            delay=WakeFreezePolicy.DELAY_SECONDS;base=SystemClock.elapsedRealtime();recheckGroup=true;
+        }
+        long token=cycle.arm(base,delay);
         timer=()->fire(token);
         main.postDelayed(timer,Math.max(0,cycle.deadline()-SystemClock.elapsedRealtime()));
         if(alarms!=null){
@@ -99,7 +110,7 @@ public final class LockFreezeService extends Service {
             try{alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,cycle.deadline(),alarm);}
             catch(Exception ignored){/* Handler is best effort; never repeatedly wake the phone. */}
         }
-        update("锁屏后至少 "+delay+" 秒检查");
+        update(recheckGroup?"严格冻结 · "+delay+" 秒后复查一次":"锁屏后至少 "+delay+" 秒检查");
     }
     private boolean interactive(){return power==null||power.isInteractive();}
     private boolean locked(){return keyguard!=null&&keyguard.isKeyguardLocked();}
@@ -114,12 +125,19 @@ public final class LockFreezeService extends Service {
         if(!active||!cycle.claim(token,SystemClock.elapsedRealtime(),interactive(),locked()))return;
         clearTimers();
         if(!quiet()){lastResult="播放或通话保护，本组跳过";update(lastResult);nextGroup();return;}
+        final boolean recheck=recheckGroup;
+        if(recheck&&!store.recheck()){update("再次冻结保护已关闭");return;}
         Map<String,LockFreezePolicy.Rule> selected=currentGroup;
+        WakeFreezePolicy.Budget budget=recheckBudget;
         if(selected.size()>LockFreezePolicy.MAX_APPS){update("配置异常，本次跳过");return;}
-        update("正在核验已选应用");
-        work.execute(()->runCycle(token,selected));
+        update(recheck?"正在复查严格冻结应用":"正在核验已选应用");
+        work.execute(()->runCycle(token,selected,recheck,budget));
     }
-    private void runCycle(long token,Map<String,LockFreezePolicy.Rule> selected){
+    private void haltRoot(){
+        active=false;lastResult="Root 命令失败，自动冻结已停止；请重新授权后开启";
+        main.post(()->{cancel();if(exit!=null)exit.close();stopSelf();});
+    }
+    private void runCycle(long token,Map<String,LockFreezePolicy.Rule> selected,boolean recheck,WakeFreezePolicy.Budget budget){
         int stopped=0,skipped=0,failed=0;
         long end=SystemClock.elapsedRealtime()+90000;
         PowerManager.WakeLock wake=null;
@@ -132,15 +150,20 @@ public final class LockFreezeService extends Service {
                 try{
                     RootFreeze.Target t=RootFreeze.resolve(this,row.getKey());
                     if(t==null||!store.matches(t,row.getValue())){skipped++;continue;}
-                    FreezePolicy.State state=RootFreeze.stopWhenLocked(this,t,row.getValue().strict,()->allowed(token)
-                            &&SystemClock.elapsedRealtime()<end&&store.matches(t,row.getValue()));
+                    java.util.function.BooleanSupplier guard=()->allowed(token)
+                            &&SystemClock.elapsedRealtime()<end&&store.matches(t,row.getValue())
+                            &&(!recheck||store.recheck());
+                    FreezePolicy.State state=recheck?RootFreeze.recheck(this,t,guard):
+                            RootFreeze.stopWhenLocked(this,t,row.getValue().strict,guard);
                     if(state==FreezePolicy.State.STOPPED)stopped++;else skipped++;
-                }catch(Exception e){failed++;} // no mutation retry in the same cycle
+                    if(!recheck&&budget!=null&&guard.getAsBoolean())budget.remember(row.getKey(),row.getValue(),state);
+                }catch(RootCommandRunner.Failure e){failed++;haltRoot();break;}
+                catch(Exception e){failed++;} // no mutation retry in the same cycle
             }
         }finally{
             if(wake!=null&&wake.isHeld())wake.release();
-            final String result="已停止/原已停止 "+stopped+" · 跳过 "+skipped+" · 失败 "+failed+" · 未执行 "+Math.max(0,selected.size()-stopped-skipped-failed);
-            lastResult=result;
+            final String result=(recheck?"复查：":"")+"已停止/原已停止 "+stopped+" · 跳过 "+skipped+" · 失败 "+failed+" · 未执行 "+Math.max(0,selected.size()-stopped-skipped-failed);
+            if(active&&cycle.current(token))lastResult=result;
             main.post(()->{if(active&&cycle.current(token)){update(result);nextGroup();}});
         }
     }
