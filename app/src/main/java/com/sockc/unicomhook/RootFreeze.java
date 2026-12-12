@@ -78,12 +78,21 @@ final class RootFreeze {
         return stopWhenAllowed(c,target,strict,allowed);
     }
     static synchronized FreezePolicy.State stopWhenAllowed(Context c,Target target,boolean strict,java.util.function.BooleanSupplier allowed)throws Exception{
+        return guardedStop(c,target,strict,false,allowed);
+    }
+    static synchronized FreezePolicy.State recheck(Context c,Target target,java.util.function.BooleanSupplier allowed)throws Exception{
+        return guardedStop(c,target,true,true,allowed);
+    }
+    private static FreezePolicy.State guardedStop(Context c,Target target,boolean strict,boolean recheck,java.util.function.BooleanSupplier allowed)throws Exception{
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
         FreezePolicy.State before=inspect(c,target);
         if(before!=FreezePolicy.State.NOT_STOPPED)return before;
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
         String state=RootCommandRunner.run("/system/bin/am get-uid-state "+target.uid,8);
-        if(!LockFreezePolicy.eligibleUid(state,strict))return FreezePolicy.State.UNKNOWN;
+        if(recheck){
+            FreezeHistory.recheckObservation(c,target,state);
+            if(!WakeFreezePolicy.retry(before,state))return FreezePolicy.State.UNKNOWN;
+        }else if(!LockFreezePolicy.eligibleUid(state,strict))return FreezePolicy.State.UNKNOWN;
         verify(c,target);
         // Final cancellation and media/lock check just before the only mutation.
         if(!allowed.getAsBoolean())return FreezePolicy.State.UNKNOWN;
