@@ -115,8 +115,7 @@ public final class LockFreezeService extends Service {
     private boolean interactive(){return power==null||power.isInteractive();}
     private boolean locked(){return keyguard!=null&&keyguard.isKeyguardLocked();}
     private boolean quiet(){
-        try{return audio!=null&&!audio.isMusicActive()&&audio.getMode()==AudioManager.MODE_NORMAL;}
-        catch(Exception e){return false;}
+        return FreezeProtection.quiet(this);
     }
     private boolean allowed(long token){
         return active&&cycle.current(token)&&!interactive()&&locked()&&quiet();
