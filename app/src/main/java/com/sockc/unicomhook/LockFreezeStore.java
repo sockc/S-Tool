@@ -11,6 +11,8 @@ final class LockFreezeStore {
     LockFreezeStore(Context c){prefs=c.getSharedPreferences("s_tool_lock_freeze_v1",Context.MODE_PRIVATE);}
     int delay(){int n=prefs.getInt("delay",LockFreezePolicy.DEFAULT_SECONDS);return LockFreezePolicy.validDelay(n)?n:LockFreezePolicy.DEFAULT_SECONDS;}
     boolean delay(int n){return LockFreezePolicy.validDelay(n)&&prefs.edit().putInt("delay",n).commit();}
+    boolean recheck(){return prefs.getBoolean("strict_recheck",false);}
+    boolean recheck(boolean on){return prefs.edit().putBoolean("strict_recheck",on).commit();}
     private static String identity(RootFreeze.Target t){return t.uid+":"+t.installedAt;}
     LockFreezePolicy.Rule rule(RootFreeze.Target t){
         if(t==null)return null;
