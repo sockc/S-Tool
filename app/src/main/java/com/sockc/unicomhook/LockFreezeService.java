@@ -15,6 +15,7 @@ public final class LockFreezeService extends Service {
     private static final int NOTICE=18201;
     static volatile boolean running;
     private static volatile LockFreezeService instance;
+    private final String swipeSession=java.util.UUID.randomUUID().toString();
     private final Set<String> swipePending=new HashSet<>();
     private final Map<String,Long> swipeRecent=new HashMap<>();
     static volatile String status="未启用",lastResult="暂无执行记录";
@@ -93,15 +94,21 @@ public final class LockFreezeService extends Service {
         if(runStore.mode(FreezeModePolicy.EXIT))exit.start();else exit.close();
         update(FreezeModePolicy.label(runStore.modes())+" · 等待事件");
     }
-    static boolean enqueueSwipe(String source,String pkg,int task,long event,long wall){
+    static String swipeSession(){
         LockFreezeService service=instance;
-        return service!=null&&service.acceptSwipe(source,pkg,task,event,wall);
+        return service!=null&&service.active&&service.runStore.requested()
+                &&service.runStore.mode(FreezeModePolicy.SWIPE)?service.swipeSession:null;
     }
-    private boolean acceptSwipe(String source,String pkg,int task,long event,long wall){
+    static boolean enqueueSwipe(String source,String pkg,int task,long event,long wall,String session,long revision){
+        LockFreezeService service=instance;
+        return service!=null&&SwipeFreezePolicy.sessionMatches(session,service.swipeSession,revision,service.runStore.modeRevision())
+                &&service.acceptSwipe(source,pkg,task,event,wall,revision);
+    }
+    private boolean acceptSwipe(String source,String pkg,int task,long event,long wall,long revision){
         if(!active||!runStore.requested()||!SwipeFreezeBridge.enabled(this))return false;
         LockFreezePolicy.Rule lock=store.rules().get(pkg),leave=new ExitFreezeStore(this).rules().get(pkg);
         if(lock==null&&leave==null||lock!=null&&leave!=null&&!lock.identity.equals(leave.identity))return false;
-        final long revision=runStore.modeRevision();
+        if(runStore.modeRevision()!=revision)return false;
         final String key=source+":"+task;
         synchronized(swipePending){
             long now=SystemClock.elapsedRealtime();
@@ -116,7 +123,7 @@ public final class LockFreezeService extends Service {
                 if(target==null)return;
                 QuickFreezePolicy.Entry entry=QuickFreeze.explicit(target,lock,leave);
                 ExitFreezeStore exits=new ExitFreezeStore(this);
-                java.util.function.BooleanSupplier guard=()->runStore.modeRevision()==revision&&SwipeFreezePolicy.fresh(event,SystemClock.elapsedRealtime())
+                java.util.function.BooleanSupplier guard=()->runStore.modeRevision()==revision&&SwipeFreezePolicy.coherent(event,SystemClock.elapsedRealtime(),wall,System.currentTimeMillis())
                         &&SwipeFreezePolicy.eligible(SwipeFreezeBridge.enabled(this),active&&runStore.requested(),
                         target.user==android.os.Process.myUid()/100000,
                         entry.matches(target.uid+":"+target.installedAt,store.rule(target),exits.rule(target)),
