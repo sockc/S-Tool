@@ -52,6 +52,19 @@ public final class LockFreezePolicyTest {
         check(groups.get(30).size()==2&&groups.get(60).size()==1);
         check(groups.get(30).get("alipay").strict);
         check(LockFreezePolicy.groups(rules,30).size()==1);
+        LockFreezePolicy.Cycle due=new LockFreezePolicy.Cycle();
+        long old=due.arm(10000,15);
+        check(!due.pendingDue(old,24999));
+        check(due.pendingDue(old,25000));
+        check(!due.claim(old,25000,false,false)); // keyguard not locked
+        due.cancel(); // service ends this screen cycle, not a delayed stop after unlock
+        check(!due.pendingDue(old,30000));
+        long fresh=due.arm(30000,15);
+        check(!due.pendingDue(old,45000));
+        check(due.pendingDue(fresh,45000));
+        check(due.claim(fresh,45000,false,true));
+        check(!due.pendingDue(fresh,45000));
+        check(!due.claim(fresh,45000,false,true));
         System.out.println("PASS "+n+" lock freeze delay, cancellation and activity protection cases");
     }
 }
