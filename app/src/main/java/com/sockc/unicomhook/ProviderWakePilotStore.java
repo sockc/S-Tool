@@ -43,8 +43,13 @@ final class ProviderWakePilotStore {
             if(!ProviderWakePilotPolicy.validAuthority(authority))return out;
             ProviderInfo provider=pm.resolveContentProvider(authority,0);
             boolean exact=provider!=null&&provider.enabled&&provider.exported&&ProviderWakePilotPolicy.match(source,provider.packageName,provider.name,authority);
-            boolean stopped=(target.flags&ApplicationInfo.FLAG_STOPPED)!=0;
-            out.putBoolean("block",ProviderWakePilotPolicy.block(true,true,true,stopped,exact,true));
+            PackageInfo targetInfo=pm.getPackageInfo(ProviderWakePilotPolicy.TARGET,0);
+            if(targetInfo.applicationInfo==null||targetInfo.applicationInfo.uid!=target.uid||targetInfo.firstInstallTime<=0)return out;
+            RootFreeze.Target identity=new RootFreeze.Target(ProviderWakePilotPolicy.TARGET,"Facebook",
+                    target.uid,target.uid/100000,targetInfo.firstInstallTime);
+            boolean configured=new LockFreezeStore(c).rule(identity)!=null||new ExitFreezeStore(c).rule(identity)!=null;
+            boolean stopped=(targetInfo.applicationInfo.flags&ApplicationInfo.FLAG_STOPPED)!=0;
+            out.putBoolean("block",ProviderWakePilotPolicy.block(true,true,configured,stopped,exact,true));
         }catch(Exception ignored){/* unknown state: allow original behavior */}
         return out;
     }
