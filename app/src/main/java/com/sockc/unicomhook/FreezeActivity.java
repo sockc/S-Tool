@@ -60,6 +60,7 @@ public final class FreezeActivity extends ToolActivity {
         quickStatus=label("仅处理已配置名单，不开启后台服务",12,ToolUi.MUTED,false);
         quickBox.addView(quickStatus);
         ToolUi.addEntry(quickBox,ToolUi.entry(this,"apps","划卡事件诊断","Root 只读核验 · 不执行冻结",()->probeSwipe()).root);
+        ToolUi.addEntry(quickBox,ToolUi.entry(this,"shield","关联唤醒保护（试验）","Facebook · Spotify / Edge · 默认关闭",()->providerPilot()).root);
         add(quickBox,6);
         LinearLayout exitBox=ToolUi.group(this);
         ToolUi.addEntry(exitBox,ToolUi.entry(this,"apps","退出前台延迟冻结","独立应用策略 · 使用情况访问授权",()->openUsageSettings()).root);
@@ -123,6 +124,25 @@ public final class FreezeActivity extends ToolActivity {
             startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.STOP));
         }catch(Exception e){stopService(new Intent(this,LockFreezeService.class));}
         refreshLock();lockToggle.postDelayed(()->{if(alive())refreshLock();},400);
+    }
+    private void providerPilot(){
+        if(busy||!resumed)return;
+        String[] sources={ProviderWakePilotPolicy.SPOTIFY,ProviderWakePilotPolicy.EDGE};
+        String[] names={"Spotify → Facebook","Microsoft Edge → Facebook"};
+        boolean[] selected=new boolean[sources.length];
+        for(int i=0;i<sources.length;i++)selected[i]=ProviderWakePilotStore.enabled(this,sources[i]);
+        new AlertDialog.Builder(this).setTitle("关联唤醒保护（试验）")
+                .setMessage("仅拦截已停止 Facebook 的指定 Provider 获取请求。需在 LSPosed 手动勾选对应来源应用并重启来源应用。关闭后新的匹配请求直接放行。不修改系统框架；可能影响来源应用的 Facebook 登录或分享。")
+                .setPositiveButton("设置",(d,w)->new AlertDialog.Builder(this)
+                        .setTitle("选择关联唤醒来源")
+                        .setMultiChoiceItems(names,selected,(dialog,which,on)->selected[which]=on)
+                        .setNegativeButton("取消",null)
+                        .setPositiveButton("保存",(dialog,which)->{
+                            boolean ok=true;
+                            for(int i=0;i<sources.length;i++)ok=ProviderWakePilotStore.set(this,sources[i],selected[i])&&ok;
+                            toast(ok?"已保存；启用需要重启来源应用":"部分设置保存失败，请重新检查");
+                        }).show())
+                .setNegativeButton("关闭",null).show();
     }
     private void probeSwipe(){
         if(busy||!resumed)return;
