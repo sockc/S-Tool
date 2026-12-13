@@ -12,7 +12,7 @@ final class FreezeRootStatus {
     private static volatile Observation last=new Observation("尚未核验",0);
     private FreezeRootStatus(){}
     static synchronized String run(String command,int seconds)throws Exception{
-        long start=android.os.SystemClock.elapsedRealtime();
+        long start=System.nanoTime();
         FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.ROOT_ATTEMPT);
         try{
             String result=RootCommandRunner.run(command,seconds);
@@ -23,7 +23,7 @@ final class FreezeRootStatus {
         }catch(Exception e){
             FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.ROOT_FAILURE);
             last=new Observation("Root 执行异常，状态未知",System.currentTimeMillis());throw e;
-        }finally{FreezeRuntimeStats.add(FreezeRuntimeStats.Event.ROOT_MS,android.os.SystemClock.elapsedRealtime()-start);}
+        }finally{FreezeRuntimeStats.add(FreezeRuntimeStats.Event.ROOT_MS,java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start));}
     }
     static String message(RootCommandRunner.Reason reason){
         switch(reason){
