@@ -29,15 +29,18 @@ final class SwipeFreezeBridge {
             if(home==null||home.activityInfo==null||!source.equals(home.activityInfo.packageName))return out;
             long token=Binder.clearCallingIdentity();
             try{
-                if(!new FreezeRunStore(c).requested()||!ExitFreezeMonitor.permitted(c)||!FreezeRunStore.notifications(c))return out;
-                if("ready".equals(extras.getString("op"))){out.putBoolean("ready",true);return out;}
+                FreezeRunStore run=new FreezeRunStore(c);
+                if(!run.requested()||!ExitFreezeMonitor.permitted(c)||!FreezeRunStore.notifications(c))return out;
+                if("ready".equals(extras.getString("op"))){
+                    String session=LockFreezeService.swipeSession();if(session==null)return out;
+                    out.putBoolean("ready",true);out.putString("session",session);out.putLong("revision",run.modeRevision());return out;
+                }
                 if(!"removed".equals(extras.getString("op")))return out;
                 int id=extras.getInt("task",-1),targetUser=extras.getInt("user",-1);
                 String pkg=extras.getString("pkg");long event=extras.getLong("elapsed",-1),wall=extras.getLong("wall",-1);
                 if(id<0||targetUser!=user||!AppConfigPolicy.validPackage(pkg)||source.equals(pkg)
-                        ||!SwipeFreezePolicy.fresh(event,SystemClock.elapsedRealtime())
-                        ||!SwipeFreezePolicy.fresh(wall,System.currentTimeMillis()))return out;
-                out.putBoolean("queued",LockFreezeService.enqueueSwipe(source,pkg,id,event,wall));
+                        ||!SwipeFreezePolicy.coherent(event,SystemClock.elapsedRealtime(),wall,System.currentTimeMillis()))return out;
+                out.putBoolean("queued",LockFreezeService.enqueueSwipe(source,pkg,id,event,wall,extras.getString("session"),extras.getLong("revision",-1)));
             }finally{Binder.restoreCallingIdentity(token);}
         }catch(Exception ignored){}
         return out;
