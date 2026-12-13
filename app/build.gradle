@@ -137,6 +137,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/FreezeRunPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/QuickFreezePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/SwipeProbePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/ProviderWakePilotPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -432,3 +433,11 @@ def swipeProbeVerify = tasks.register('verifySwipeProbePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.SwipeProbePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn swipeProbeVerify }
+
+// Restricted caller-side provider wake pilot.
+def providerWakePilotVerify = tasks.register('verifyProviderWakePilotPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.ProviderWakePilotPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn providerWakePilotVerify }
