@@ -141,6 +141,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/SwipeOriginPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/SwipeFreezePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FreezeModePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/GentlePolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -468,3 +469,11 @@ def freezeModeVerify = tasks.register('verifyFreezeModePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.FreezeModePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeModeVerify }
+
+// Isolated gentle-mode AppOp contract.
+def gentleVerify = tasks.register('verifyGentlePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.GentlePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn gentleVerify }
