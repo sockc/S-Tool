@@ -60,7 +60,7 @@ public final class FreezeActivity extends ToolActivity {
         quickStatus=label("仅处理已配置名单，不开启后台服务",12,ToolUi.MUTED,false);
         quickBox.addView(quickStatus);
         ToolUi.addEntry(quickBox,ToolUi.entry(this,"apps","划卡事件诊断","Root 只读核验 · 不执行冻结",()->probeSwipe()).root);
-        ToolUi.addEntry(quickBox,ToolUi.entry(this,"shield","关联唤醒保护（试验）","Facebook · Spotify / Edge · 默认关闭",()->providerPilot()).root);
+        ToolUi.addEntry(quickBox,ToolUi.entry(this,"shield","关联唤醒保护（试验）","Facebook · Spotify / Edge / Meta · 默认关闭",()->providerPilot()).root);
         add(quickBox,6);
         LinearLayout exitBox=ToolUi.group(this);
         ToolUi.addEntry(exitBox,ToolUi.entry(this,"apps","退出前台延迟冻结","独立应用策略 · 使用情况访问授权",()->openUsageSettings()).root);
@@ -127,8 +127,8 @@ public final class FreezeActivity extends ToolActivity {
     }
     private void providerPilot(){
         if(busy||!resumed)return;
-        String[] sources={ProviderWakePilotPolicy.SPOTIFY,ProviderWakePilotPolicy.EDGE};
-        String[] names={"Spotify → Facebook","Microsoft Edge → Facebook"};
+        String[] sources={ProviderWakePilotPolicy.SPOTIFY,ProviderWakePilotPolicy.EDGE,ProviderWakePilotPolicy.META};
+        String[] names={"Spotify → Facebook","Microsoft Edge → Facebook","Meta App Manager → Facebook"};
         boolean[] selected=new boolean[sources.length];
         for(int i=0;i<sources.length;i++)selected[i]=ProviderWakePilotStore.enabled(this,sources[i]);
         new AlertDialog.Builder(this).setTitle("关联唤醒保护（试验）")
