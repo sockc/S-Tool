@@ -32,6 +32,22 @@ public final class QuickFreezePolicyTest {
         check(!QuickFreezePolicy.allowed(100,99,true,true,false,true));
         check(!QuickFreezePolicy.allowed(100,90100,true,true,false,true));
         check(QuickFreezePolicy.allowed(100,90099,true,true,false,true));
+        QuickFreezePolicy.Entry one=new QuickFreezePolicy.Entry("com.example.one","10011:200",null,null);
+        check(!one.strict());check(one.matches("10011:200",null,null));
+        check(!one.matches("10011:201",null,null));
+        check(!one.matches("10011:200",normal,null));
+        check(!one.matches("10011:200",null,normal));
+        QuickFreezePolicy.Entry two=new QuickFreezePolicy.Entry("com.example.two","10001:100",strict,normal);
+        List<QuickFreezePolicy.Entry> selected=new ArrayList<>(Arrays.asList(one,two));
+        List<QuickFreezePolicy.Entry> snapshot=QuickFreezePolicy.explicitPlan(selected);
+        selected.clear();check(snapshot.size()==2&&snapshot.get(0)==one&&snapshot.get(1)==two);
+        check(QuickFreezePolicy.explicitPlan(selected).isEmpty());
+        try{snapshot.add(one);throw new AssertionError("mutable snapshot");}catch(UnsupportedOperationException e){n++;}
+        try{QuickFreezePolicy.explicitPlan(Arrays.asList(one,one));throw new AssertionError("duplicate");}catch(IllegalArgumentException e){n++;}
+        try{QuickFreezePolicy.explicitPlan(Arrays.asList(one,null));throw new AssertionError("null");}catch(IllegalArgumentException e){n++;}
+        try{QuickFreezePolicy.explicitPlan(Collections.nCopies(41,one));throw new AssertionError("unbounded");}catch(IllegalArgumentException e){n++;}
+        try{new QuickFreezePolicy.Entry("com.example.bad","10001:101",strict,null);throw new AssertionError("stale identity");}catch(IllegalArgumentException e){n++;}
+        try{new QuickFreezePolicy.Entry("com.sockc.unicomhook","10001:100",null,null);throw new AssertionError("own package");}catch(IllegalArgumentException e){n++;}
         System.out.println("PASS "+n+" quick freeze plan, identity and execution guard cases");
     }
 }
