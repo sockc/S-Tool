@@ -30,6 +30,14 @@ final class SwipeFreezePolicy {
         return target.pkg;
     }
     static boolean fresh(long event,long now){return event>0&&now>=event&&now-event<MAX_AGE_MS;}
+    static boolean sessionMatches(String issued,String current,long issuedRevision,long currentRevision){
+        return issued!=null&&issued.length()==36&&issued.equals(current)
+                &&issuedRevision>=0&&issuedRevision==currentRevision;
+    }
+    static boolean coherent(long event,long now,long wall,long wallNow){
+        return fresh(event,now)&&fresh(wall,wallNow)
+                &&Math.abs((now-event)-(wallNow-wall))<=2000;
+    }
     static boolean eligible(boolean enabled,boolean active,boolean sameUser,boolean configured,boolean quiet,
                             boolean interactive,boolean unlocked,boolean noResume){
         return enabled&&active&&sameUser&&configured&&quiet&&interactive&&unlocked&&noResume;
