@@ -22,11 +22,20 @@ final class SwipeOriginHook {
             if(single.getReturnType()!=boolean.class||all.getReturnType()!=void.class)
                 throw new NoSuchMethodException("unexpected remove-task signature");
             first=XposedBridge.hookMethod(single,new XC_MethodHook(){
+                private final ThreadLocal<SwipeTaskSnapshot.Pending> pending=new ThreadLocal<>();
+                @Override protected void beforeHookedMethod(MethodHookParam param){
+                    pending.remove();
+                    if(param.args!=null&&param.args.length==1&&param.args[0] instanceof Integer)
+                        pending.set(SwipeTaskSnapshot.before(pkg,(Integer)param.args[0]));
+                }
                 @Override protected void afterHookedMethod(MethodHookParam param){
+                    SwipeTaskSnapshot.Pending proof=pending.get();pending.remove();
                     if(param.args==null||param.args.length!=1||!(param.args[0] instanceof Integer))return;
                     int id=(Integer)param.args[0];
-                    if(SwipeOriginPolicy.single(id,Boolean.TRUE.equals(param.getResult()),param.hasThrowable()))
+                    if(SwipeOriginPolicy.single(id,Boolean.TRUE.equals(param.getResult()),param.hasThrowable())){
                         Log.i(TAG,"removeTask accepted source="+pkg+" taskId="+id);
+                        if(proof!=null&&proof.task==id)SwipeTaskSnapshot.after(pkg,proof);
+                    }
                 }
             });
             XposedBridge.hookMethod(all,new XC_MethodHook(){
@@ -35,7 +44,7 @@ final class SwipeOriginHook {
                         Log.i(TAG,"clearAll request returned source="+pkg);
                 }
             });
-            Log.i(TAG,"read-only launcher probe ready source="+pkg);
+            Log.i(TAG,"launcher single-card adapter ready source="+pkg);
         }catch(Throwable e){
             if(first!=null)try{first.unhook();}catch(Throwable ignored){}
             Log.i(TAG,"launcher probe unavailable source="+pkg+" "+e.getClass().getSimpleName());
