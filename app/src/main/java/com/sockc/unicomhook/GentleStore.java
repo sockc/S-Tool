@@ -33,6 +33,8 @@ final class GentleStore {
     }
     private static GentlePolicy.Mode read(Context c,RootFreeze.Target t)throws Exception{
         verify(c,t);
+        if(!GentlePolicy.noUidOverride(FreezeRootStatus.run(GentlePolicy.uidQuery(t.uid,t.user),12)))
+            throw new IOException("UID 级 AppOps 有覆盖或输出未知，不修改系统");
         GentlePolicy.Mode mode=GentlePolicy.parse(FreezeRootStatus.run(GentlePolicy.command(t.pkg,t.user,null),12));
         verify(c,t);
         if(mode==GentlePolicy.Mode.UNKNOWN)throw new IOException("系统 AppOps 输出未知或包含 UID 覆盖，不修改");
@@ -66,7 +68,8 @@ final class GentleStore {
             }
             // Revalidate the exact state immediately before the only mutation.
             if(read(c,t)!=before)throw new IOException("系统设置已变化，保留备份，不修改");
-            if(!FreezeProtection.quiet(c))throw new IOException("播放或通话保护，未执行；保留备份");
+            if(!FreezeProtection.quiet(c)||!LockFreezePolicy.eligibleUid(FreezeRootStatus.run("/system/bin/am get-uid-state "+t.uid,8),true))
+                throw new IOException("应用活动、播放或通话保护，未执行；保留备份");
             verify(c,t);
             FreezeRootStatus.run(GentlePolicy.command(t.pkg,t.user,GentlePolicy.Mode.IGNORE),12);
             return read(c,t)==GentlePolicy.Mode.IGNORE?"乖巧限制已核验；原设置已保存":"限制未确认；保留备份供检查或恢复";
