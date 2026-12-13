@@ -15,8 +15,9 @@ final class FreezeRunStore {
         prefs=c.getSharedPreferences("s_tool_freeze_run_v1",Context.MODE_PRIVATE);
     }
     int modes(){
-        int fallback=FreezeModePolicy.legacy(c.getSharedPreferences("s_tool_swipe_freeze_v1",Context.MODE_PRIVATE).getBoolean("enabled",false));
-        int mask=prefs.getInt("trigger_mask",fallback);
+        int mask=prefs.getInt("trigger_mask",-1);
+        if(mask==-1&&!prefs.contains("trigger_mask"))
+            mask=FreezeModePolicy.legacy(c.getSharedPreferences("s_tool_swipe_freeze_v1",Context.MODE_PRIVATE).getBoolean("enabled",false));
         return FreezeModePolicy.valid(mask)?mask:FreezeModePolicy.MANUAL;
     }
     long modeRevision(){return prefs.getLong("trigger_revision",0);}
