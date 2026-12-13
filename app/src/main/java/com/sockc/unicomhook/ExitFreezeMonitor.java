@@ -106,6 +106,7 @@ final class ExitFreezeMonitor {
             reset(s,"观察间隔或系统时间变化，重新确认");return;
         }
         if(usage==null){reset(s,"系统事件不可用");return;}
+        FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.EXIT_POLL);
         UsageEvents events=query(s.wall,now,s.rules.keySet().toArray(new String[0]),false);
         if(events==null){reset(s,"系统事件不可用");return;}
         UsageEvents.Event event=new UsageEvents.Event();int count=0;
