@@ -59,6 +59,20 @@ public final class FreezeActivity extends ToolActivity {
         quickBox.addView(quickActions);quickButton.setOnClickListener(v->quickAll());quickBatchButton.setOnClickListener(v->quickBatch());
         quickStatus=label("仅处理已配置名单，不开启后台服务",12,ToolUi.MUTED,false);
         quickBox.addView(quickStatus);
+        CheckBox swipe=new CheckBox(this);swipe.setText("划卡自动冻结（试验）");
+        swipe.setTextColor(ToolUi.color(this,ToolUi.TEXT));swipe.setChecked(SwipeFreezeBridge.enabled(this));
+        quickBox.addView(swipe);
+        swipe.setOnCheckedChangeListener((button,on)->{
+            if(!on){if(!SwipeFreezeBridge.set(this,false))toast("保存失败，请重新检查");return;}
+            if(!ExitFreezeMonitor.permitted(this)){swipe.setChecked(false);openUsageSettings();return;}
+            new AlertDialog.Builder(this).setTitle("开启单卡划掉冻结？")
+                    .setMessage("需在 LSPosed 手动勾选当前系统桌面并重启桌面，开启自动冻结服务。仅处理已有锁屏或退出冻结规则的应用；核验任务消失及无剩余卡片。返回桌面不触发；全部清除暂仅诊断。桌面接口尚未实测，可能存在厂商兼容问题。")
+                    .setNegativeButton("取消",(d,w)->swipe.setChecked(false)).setOnCancelListener(d->swipe.setChecked(false))
+                    .setPositiveButton("开启",(d,w)->{
+                        if(!SwipeFreezeBridge.set(this,true)){toast("保存失败");swipe.setChecked(false);}
+                        else toast("已开启试验策略，请确认桌面作用域及自动冻结服务");
+                    }).show();
+        });
         ToolUi.addEntry(quickBox,ToolUi.entry(this,"apps","划卡事件诊断","Root 只读核验 · 不执行冻结",()->probeSwipe()).root);
         ToolUi.addEntry(quickBox,ToolUi.entry(this,"shield","关联唤醒保护（试验）","Facebook · Spotify / Edge / Meta · 默认关闭",()->providerPilot()).root);
         add(quickBox,6);
