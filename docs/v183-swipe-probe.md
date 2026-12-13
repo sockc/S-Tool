@@ -62,3 +62,13 @@ Default OFF. The in-app switch requires usage access, an explicitly enabled exis
 The Facebook provider pilot additionally requires a current matching existing lock or exit rule for the installed target. It remains limited to observed source/component pairs; it does not prevent all wake mechanisms. Disable individual source switches or remove source scopes to roll back.
 
 Acceptance: successful swipe on an enrolled third-party test app, Home/app switch negative controls, multiple cards of the same app, rapid reopen, automatic service stopped, usage access revoked, expired/duplicate task event, target reinstalled, audio/foreground protection, user/profile mismatch, and launcher stability. Do not enable on payment apps until behavior is verified. 
+
+## RC5 independent trigger modes
+
+- Existing V1.8.2 lock and exit triggers retain their default enabled behavior. Legacy RC4C swipe preference migrates on the first mode change. No enrolled application, strict rule, delay or history is removed.
+- Manual (mask 0) stops the automatic service and clears its saved requested state; user-initiated one-shot actions remain available.
+- Swipe-only (mask 4) reuses the enrolled lock/exit lists and existing service. No scheduled lock alarm, lock recheck, lock wake lock or exit polling is started. It still requires usage access for event-only reopen protection and explicitly enabled launcher scope. The service and source-process hooks still incur some overhead; actual battery impact is not measured.
+- Lock-only (mask 1) uses the existing delayed screen-off cycle, without exit polling.
+- Custom combines independent lock, exit and swipe triggers. Changing trigger settings invalidates queued jobs by revision and cancels pending timers when the service receives the refresh action. Previously enrolled applications remain available to manual and swipe actions even if their corresponding automatic triggers are disabled.
+- Provider wake protection remains an independent opt-in pilot, not changed by switching the automatic trigger mode.
+- Acceptance: switch from intelligent to swipe-only while a lock timer or exit monitor is pending, verify no later old-mode action; manual stops automatic service and prevents boot recovery; swipe-only still accepts configured single-card removals; switch back restores existing rules without reenrollment. Check for no scheduled S-Tool lock alarms and no periodic usage queries with only swipe enabled.
