@@ -125,10 +125,16 @@ public final class LockFreezeService extends Service {
         return FreezeProtection.quiet(this);
     }
     private boolean allowed(long token){
-        return active&&cycle.current(token)&&!interactive()&&locked()&&quiet()&&FreezeRunStore.notifications(this);
+        return active&&runStore.requested()&&cycle.current(token)&&!interactive()&&locked()&&quiet()&&FreezeRunStore.notifications(this);
     }
     private void fire(long token){
-        if(!active||!cycle.claim(token,SystemClock.elapsedRealtime(),interactive(),locked()))return;
+        if(!active||!cycle.pendingDue(token,SystemClock.elapsedRealtime()))return;
+        if(!FreezeRunStore.notifications(this)||!runStore.requested()){
+            active=false;cancel();if(exit!=null)exit.close();runStore.stopped("运行授权或通知已关闭");stopSelf();return;
+        }
+        if(!cycle.claim(token,SystemClock.elapsedRealtime(),interactive(),locked())){
+            cancel();update("屏幕未锁定，本轮已取消");return;
+        }
         clearTimers();
         if(!quiet()){lastResult="播放或通话保护，本组跳过";update(lastResult);nextGroup();return;}
         final boolean recheck=recheckGroup;
