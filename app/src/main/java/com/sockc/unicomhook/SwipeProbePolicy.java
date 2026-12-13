@@ -6,7 +6,7 @@ import java.util.regex.*;
 /** Read-only event evidence. An event tag or a removed task ID alone is never a swipe proof. */
 final class SwipeProbePolicy {
     static final int MAX_LINES=80;
-    private static final Pattern LINE=Pattern.compile("^\\s*(?:[0-9]+(?:\\.[0-9]+)?\\s+)?(?:[0-9]+\\s+){0,2}(?:[VDIWEF]\\s+)?(wm_task_removed|am_remove_task|wm_task_created|am_create_task)\\s*:\\s*(.{1,500})$");
+    private static final Pattern LINE=Pattern.compile("^\\s*(?:[VDIWEF]/)?(wm_task_removed|am_remove_task|wm_task_created|am_create_task)(?:\\(\\s*[0-9]+\\s*\\))?\\s*:\\s*(.{1,500})$");
     private SwipeProbePolicy(){}
     static final class Evidence {
         final List<String> lines;
