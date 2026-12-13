@@ -20,7 +20,7 @@ public final class FreezeActivity extends ToolActivity {
     private LinearLayout body,rows;
     private EditText search;
     private TextView status,lockStatus,rootStatus;
-    private Button lockToggle,delayButton,quickButton,quickBatchButton;
+    private Button lockToggle,delayButton,quickButton,quickBatchButton,modeButton;
     private TextView quickStatus;
     private volatile long quickGeneration;
     private LockFreezeStore lockStore;
@@ -59,20 +59,8 @@ public final class FreezeActivity extends ToolActivity {
         quickBox.addView(quickActions);quickButton.setOnClickListener(v->quickAll());quickBatchButton.setOnClickListener(v->quickBatch());
         quickStatus=label("仅处理已配置名单，不开启后台服务",12,ToolUi.MUTED,false);
         quickBox.addView(quickStatus);
-        CheckBox swipe=new CheckBox(this);swipe.setText("划卡自动冻结（试验）");
-        swipe.setTextColor(ToolUi.color(this,ToolUi.TEXT));swipe.setChecked(SwipeFreezeBridge.enabled(this));
-        quickBox.addView(swipe);
-        swipe.setOnCheckedChangeListener((button,on)->{
-            if(!on){if(!SwipeFreezeBridge.set(this,false))toast("保存失败，请重新检查");return;}
-            if(!ExitFreezeMonitor.permitted(this)){swipe.setChecked(false);openUsageSettings();return;}
-            new AlertDialog.Builder(this).setTitle("开启单卡划掉冻结？")
-                    .setMessage("需在 LSPosed 手动勾选当前系统桌面并重启桌面，开启自动冻结服务。仅处理已有锁屏或退出冻结规则的应用；核验任务消失及无剩余卡片。返回桌面不触发；全部清除暂仅诊断。桌面接口尚未实测，可能存在厂商兼容问题。")
-                    .setNegativeButton("取消",(d,w)->swipe.setChecked(false)).setOnCancelListener(d->swipe.setChecked(false))
-                    .setPositiveButton("开启",(d,w)->{
-                        if(!SwipeFreezeBridge.set(this,true)){toast("保存失败");swipe.setChecked(false);}
-                        else toast("已开启试验策略，请确认桌面作用域及自动冻结服务");
-                    }).show();
-        });
+        modeButton=new Button(this);ToolUi.styleButton(modeButton,false);
+        modeButton.setOnClickListener(v->chooseModes());quickBox.addView(modeButton);
         ToolUi.addEntry(quickBox,ToolUi.entry(this,"apps","划卡事件诊断","Root 只读核验 · 不执行冻结",()->probeSwipe()).root);
         ToolUi.addEntry(quickBox,ToolUi.entry(this,"shield","关联唤醒保护（试验）","Facebook · Spotify / Edge / Meta · 默认关闭",()->providerPilot()).root);
         add(quickBox,6);
@@ -124,12 +112,58 @@ public final class FreezeActivity extends ToolActivity {
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     private void refreshLock(){
         rootStatus.setText(FreezeRootStatus.describe());
-        lockStatus.setText("锁屏延迟冻结 · "+lockStore.snapshot().size()+" 个应用\n"+(LockFreezeService.running?LockFreezeService.status:"未启用")+"\n上次："+LockFreezeService.lastResult);
-        lockStatus.append("\n退出冻结 · "+exitStore.rules().size()+" 个应用 · "+(LockFreezeService.running?ExitFreezeMonitor.status:ExitFreezeMonitor.permitted(this)?"待开启":"未授权"));
+        int mask=runStore.modes();
+        modeButton.setText("运行模式："+FreezeModePolicy.label(mask));
+        lockStatus.setText("锁屏冻结 "+(runStore.mode(FreezeModePolicy.LOCK)?"开启":"关闭")+" · "+lockStore.rules().size()+" 个应用\n"+(LockFreezeService.running?LockFreezeService.status:"未启用")+"\n上次："+LockFreezeService.lastResult);
+        lockStatus.append("\n退出冻结 · "+exitStore.rules().size()+" 个应用 · "+(!runStore.mode(FreezeModePolicy.EXIT)?"已关闭":LockFreezeService.running?ExitFreezeMonitor.status:ExitFreezeMonitor.permitted(this)?"待开启":"未授权"));
+        lockStatus.append("\n划卡冻结 · "+(runStore.mode(FreezeModePolicy.SWIPE)?"已选择（试验）":"已关闭"));
         if(!LockFreezeService.running)lockStatus.append("\n"+(runStore.requested()?"上次启用 · 当前服务未运行":runStore.last()));
         lockToggle.setText(LockFreezeService.running?"停止自动冻结":runStore.requested()?"恢复自动冻结":"开启自动冻结");
         delayButton.setText("延迟 "+lockStore.delay()+" 秒");
+        delayButton.setEnabled(runStore.mode(FreezeModePolicy.LOCK));
+        modeButton.setEnabled(!busy);
         quickButton.setEnabled(!busy);quickBatchButton.setEnabled(!busy&&!apps.isEmpty());
+    }
+    private void chooseModes(){
+        if(busy||!resumed)return;
+        String[] labels={"仅手动（不运行自动服务）","轻量 · 仅划卡（试验）","轻量 · 仅锁屏","轻量 · 划卡及锁屏（试验）","自定义触发方式"};
+        new AlertDialog.Builder(this).setTitle("运行模式 · 保留应用名单")
+                .setItems(labels,(d,w)->{
+                    if(w==0)applyModes(FreezeModePolicy.MANUAL);
+                    else if(w==1)applyModes(FreezeModePolicy.SWIPE);
+                    else if(w==2)applyModes(FreezeModePolicy.LOCK);
+                    else if(w==3)applyModes(FreezeModePolicy.LOCK|FreezeModePolicy.SWIPE);
+                    else chooseCustomModes();
+                }).setNegativeButton("取消",null).show();
+    }
+    private void chooseCustomModes(){
+        int[] flags={FreezeModePolicy.LOCK,FreezeModePolicy.EXIT,FreezeModePolicy.SWIPE};
+        String[] names={"锁屏延迟冻结","退出前台延迟冻结（亮屏每10秒查询）","划卡自动冻结（试验）"};
+        boolean[] on=new boolean[flags.length];
+        for(int i=0;i<flags.length;i++)on[i]=runStore.mode(flags[i]);
+        new AlertDialog.Builder(this).setTitle("独立触发开关")
+                .setMultiChoiceItems(names,on,(d,w,checked)->on[w]=checked)
+                .setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{
+                    int mask=0;for(int i=0;i<flags.length;i++)if(on[i])mask|=flags[i];applyModes(mask);
+                }).show();
+    }
+    private void applyModes(int mask){
+        if(busy||!resumed||!FreezeModePolicy.valid(mask))return;
+        if(FreezeModePolicy.has(mask,FreezeModePolicy.SWIPE)){
+            new AlertDialog.Builder(this).setTitle("启用划卡试验策略？")
+                    .setMessage("需在 LSPosed 手动勾选当前系统桌面并重启桌面，授权使用情况访问及开启自动服务。仅处理已配置名单；全部清除暂仅诊断。仅划卡时不启动周期检测或锁屏闹钟。厂商兼容性尚未实测。")
+                    .setNegativeButton("取消",null).setPositiveButton("确认",(d,w)->saveModes(mask)).show();
+        }else saveModes(mask);
+    }
+    private void saveModes(int mask){
+        if(!runStore.modes(mask)){toast("模式保存失败");return;}
+        refreshExitService();refreshLock();
+        if(mask==FreezeModePolicy.MANUAL){
+            toast("已关闭全部自动触发，保留应用名单");return;
+        }
+        if((FreezeModePolicy.has(mask,FreezeModePolicy.SWIPE)||FreezeModePolicy.has(mask,FreezeModePolicy.EXIT))
+                &&!ExitFreezeMonitor.permitted(this))openUsageSettings();
+        else toast("运行模式已保存；服务未启用时需手动开启");
     }
     private void cancelRestore(){
         if(busy||!resumed)return;
@@ -272,8 +306,12 @@ public final class FreezeActivity extends ToolActivity {
     private void toggleService(){
         if(busy||!resumed)return;
         if(LockFreezeService.running){if(!runStore.stopped("已手动停止")){toast("停止设置保存失败");return;}startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.STOP));lockToggle.setText("正在停止…");lockToggle.postDelayed(()->{if(alive())refreshLock();},400);return;}
-        if(lockStore.snapshot().isEmpty()&&exitStore.rules().isEmpty()){toast("先选择至少一个自动冻结应用");return;}
-        if(lockStore.snapshot().isEmpty()&&!ExitFreezeMonitor.permitted(this)){openUsageSettings();return;}
+        if(runStore.modes()==FreezeModePolicy.MANUAL){chooseModes();return;}
+        if(lockStore.rules().isEmpty()&&exitStore.rules().isEmpty()){toast("先选择至少一个冻结应用");return;}
+        if(!runStore.usable()){
+            if((runStore.mode(FreezeModePolicy.EXIT)||runStore.mode(FreezeModePolicy.SWIPE))&&!ExitFreezeMonitor.permitted(this))openUsageSettings();
+            else toast("当前触发方式没有有效应用名单，请检查配置");return;
+        }
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},18205);
             toast("请允许通知，再开启自动冻结");return;
@@ -342,7 +380,7 @@ public final class FreezeActivity extends ToolActivity {
         if(Build.VERSION.SDK_INT<29){toast("退出冻结需要 Android 10 或更高版本");return;}
         if(ExitFreezeMonitor.permitted(this)){toast("使用情况访问已授权");return;}
         new AlertDialog.Builder(this).setTitle("授权使用情况访问")
-                .setMessage("用于识别已选应用进入前台和界面不可见事件。仅在亮屏期间检测，不保存使用轨迹、不上传数据。可在系统设置随时撤销。")
+                .setMessage("用于退出冻结的前台事件检测及划卡时一次性核验是否重新打开应用。仅在亮屏期间读取，不保存使用轨迹、不上传数据。可在系统设置随时撤销。")
                 .setNegativeButton("取消",null).setPositiveButton("打开设置",(d,w)->{
                     try{startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));}
                     catch(Exception e){toast("请在系统设置中手动授权 S-Tool 使用情况访问");}
