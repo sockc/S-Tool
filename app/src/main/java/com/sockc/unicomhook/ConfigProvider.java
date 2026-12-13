@@ -64,6 +64,10 @@ public final class ConfigProvider extends ContentProvider {
             String arg,
             Bundle extras
     ) {
+        if (SwipeFreezeBridge.METHOD.equals(method)) {
+            return SwipeFreezeBridge.call(getContext(),arg,extras);
+        }
+
         if (ProviderWakePilotStore.METHOD.equals(method)) {
             return ProviderWakePilotStore.query(getContext(),arg,extras);
         }
