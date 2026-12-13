@@ -45,6 +45,8 @@ public final class SModernEntry
                         ? processName
                         : packageName;
 
+        ProviderWakePilotHook.install(packageName);
+
         try {
             dispatcher.handleLoadPackage(
                     new LoadPackageParam(
