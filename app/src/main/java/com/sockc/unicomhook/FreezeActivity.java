@@ -58,7 +58,9 @@ public final class FreezeActivity extends ToolActivity {
         LinearLayout quickActions=new LinearLayout(this);ToolUi.addPair(quickActions,quickButton,quickBatchButton);
         quickBox.addView(quickActions);quickButton.setOnClickListener(v->quickAll());quickBatchButton.setOnClickListener(v->quickBatch());
         quickStatus=label("仅处理已配置名单，不开启后台服务",12,ToolUi.MUTED,false);
-        quickBox.addView(quickStatus);add(quickBox,6);
+        quickBox.addView(quickStatus);
+        ToolUi.addEntry(quickBox,ToolUi.entry(this,"apps","划卡事件诊断","Root 只读核验 · 不执行冻结",()->probeSwipe()).root);
+        add(quickBox,6);
         LinearLayout exitBox=ToolUi.group(this);
         ToolUi.addEntry(exitBox,ToolUi.entry(this,"apps","退出前台延迟冻结","独立应用策略 · 使用情况访问授权",()->openUsageSettings()).root);
         add(exitBox,6);
@@ -121,6 +123,30 @@ public final class FreezeActivity extends ToolActivity {
             startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.STOP));
         }catch(Exception e){stopService(new Intent(this,LockFreezeService.class));}
         refreshLock();lockToggle.postDelayed(()->{if(alive())refreshLock();},400);
+    }
+    private void probeSwipe(){
+        if(busy||!resumed)return;
+        new AlertDialog.Builder(this).setTitle("读取最近任务移除事件？")
+                .setMessage("先打开普通测试应用，在最近任务中划掉，再返回此处读取。此操作申请 Root 读取有限的系统事件，可能包含应用组件名；不保存、不上传、不停止应用。")
+                .setNegativeButton("取消",null).setPositiveButton("读取",(d,w)->{
+                    busy=true;render();
+                    WORK.execute(()->{
+                        String result;
+                        try{result=SwipeProbe.describe(SwipeProbe.read());}
+                        catch(Exception e){result="诊断失败："+FreezeRootStatus.describe();}
+                        final String report=result;
+                        runOnUiThread(()->{
+                            if(!alive())return;busy=false;render();if(!resumed)return;
+                            TextView detail=label(report,12,ToolUi.TEXT,false);detail.setTextIsSelectable(true);detail.setPadding(dp(16),dp(8),dp(16),dp(8));
+                            ScrollView scroll=new ScrollView(this);scroll.addView(detail);
+                            new AlertDialog.Builder(this).setTitle("划卡事件诊断").setView(scroll)
+                                    .setNegativeButton("关闭",null).setPositiveButton("复制",(a1,b1)->{
+                                        android.content.ClipboardManager cm=getSystemService(android.content.ClipboardManager.class);
+                                        if(cm!=null){cm.setPrimaryClip(android.content.ClipData.newPlainText("划卡诊断",report));toast("已复制诊断结果");}
+                                    }).show();
+                        });
+                    });
+                }).show();
     }
     private void quickAll(){
         if(busy||!resumed)return;
