@@ -14,6 +14,9 @@ public final class LockFreezeService extends Service {
     private static final String ALARM="com.sockc.unicomhook.LOCK_FREEZE_DUE";
     private static final int NOTICE=18201;
     static volatile boolean running;
+    private static volatile LockFreezeService instance;
+    private final Set<String> swipePending=new HashSet<>();
+    private final Map<String,Long> swipeRecent=new HashMap<>();
     static volatile String status="未启用",lastResult="暂无执行记录";
     private final LockFreezePolicy.Cycle cycle=new LockFreezePolicy.Cycle();
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -66,9 +69,46 @@ public final class LockFreezeService extends Service {
             else registerReceiver(receiver,f);
             registered=true;
             if(!runStore.started(restored?"开机已恢复，等待首次冻结核验":"服务已开启"))throw new IllegalStateException("运行设置保存失败");
-            active=true;running=true;update("等待下次锁屏");exit.start();
+            active=true;instance=this;running=true;update("等待下次锁屏");exit.start();
         }catch(Exception e){active=false;running=false;status="服务启动失败";runStore.stopped(status);stopSelf();}
         return START_NOT_STICKY;
+    }
+    static boolean enqueueSwipe(String source,String pkg,int task,long event,long wall){
+        LockFreezeService service=instance;
+        return service!=null&&service.acceptSwipe(source,pkg,task,event,wall);
+    }
+    private boolean acceptSwipe(String source,String pkg,int task,long event,long wall){
+        if(!active||!runStore.requested()||!SwipeFreezeBridge.enabled(this))return false;
+        LockFreezePolicy.Rule lock=store.rules().get(pkg),leave=new ExitFreezeStore(this).rules().get(pkg);
+        if(lock==null&&leave==null||lock!=null&&leave!=null&&!lock.identity.equals(leave.identity))return false;
+        final String key=source+":"+task;
+        synchronized(swipePending){
+            long now=SystemClock.elapsedRealtime();
+            swipeRecent.entrySet().removeIf(e->!SwipeFreezePolicy.fresh(e.getValue(),now));
+            if(swipePending.size()>=SwipeFreezePolicy.MAX_PENDING||swipePending.contains(key)||swipeRecent.containsKey(key)||swipeRecent.size()>=64)return false;
+            swipePending.add(key);swipeRecent.put(key,event);
+        }
+        try{work.execute(()->{
+            try{
+                RootFreeze.Target target=RootFreeze.resolve(this,pkg);
+                if(target==null)return;
+                QuickFreezePolicy.Entry entry=QuickFreeze.explicit(target,lock,leave);
+                ExitFreezeStore exits=new ExitFreezeStore(this);
+                java.util.function.BooleanSupplier guard=()->SwipeFreezePolicy.fresh(event,SystemClock.elapsedRealtime())
+                        &&SwipeFreezePolicy.eligible(SwipeFreezeBridge.enabled(this),active&&runStore.requested(),
+                        target.user==android.os.Process.myUid()/100000,
+                        entry.matches(target.uid+":"+target.installedAt,store.rule(target),exits.rule(target)),
+                        quiet(),interactive(),!locked(),SwipeReopenGuard.noResume(this,pkg,wall))
+                        &&FreezeRunStore.notifications(this);
+                if(!guard.getAsBoolean())return;
+                FreezePolicy.State result=RootFreeze.stopWhenAllowed(this,target,entry.strict(),guard);
+                lastResult="划卡："+target.label+" · "+(result==FreezePolicy.State.STOPPED?"已核验停止":"未执行或状态未确认");
+                main.post(()->{if(active)update(lastResult);});
+            }catch(RootCommandRunner.Failure e){if(active)haltRoot();}
+            catch(Exception e){/* Unknown or changed identity: skip. */}
+            finally{synchronized(swipePending){swipePending.remove(key);}}
+        });return true;}
+        catch(RejectedExecutionException e){synchronized(swipePending){swipePending.remove(key);}return false;}
     }
     private Notification notification(String message){
         Intent open=new Intent(this,FreezeActivity.class);
@@ -181,7 +221,7 @@ public final class LockFreezeService extends Service {
         }
     }
     @Override public void onDestroy(){
-        active=false;running=false;status="未启用";cancel();if(exit!=null)exit.close();
+        active=false;if(instance==this)instance=null;running=false;status="未启用";cancel();if(exit!=null)exit.close();
         if(registered)unregisterReceiver(receiver);
         work.shutdown();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
