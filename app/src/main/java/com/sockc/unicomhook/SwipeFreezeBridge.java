@@ -11,10 +11,9 @@ import android.os.SystemClock;
 /** Authenticated launcher-only event ingress. No Root or mutation on the Binder thread. */
 final class SwipeFreezeBridge {
     static final String METHOD="swipe_freeze_v1";
-    private static final String PREF="s_tool_swipe_freeze_v1";
     private SwipeFreezeBridge(){}
-    static boolean enabled(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE).getBoolean("enabled",false);}
-    static boolean set(Context c,boolean on){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().putBoolean("enabled",on).commit();}
+    static boolean enabled(Context c){return new FreezeRunStore(c).mode(FreezeModePolicy.SWIPE);}
+    static boolean set(Context c,boolean on){return new FreezeRunStore(c).mode(FreezeModePolicy.SWIPE,on);}
     static Bundle call(Context c,String source,Bundle extras){
         Bundle out=new Bundle();
         if(c==null||extras==null||!enabled(c)||!LockFreezeService.running)return out;
