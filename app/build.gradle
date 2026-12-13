@@ -139,6 +139,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/SwipeProbePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/ProviderWakePilotPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/SwipeOriginPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/SwipeFreezePolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -450,3 +451,11 @@ def swipeOriginVerify = tasks.register('verifySwipeOriginPolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.SwipeOriginPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn swipeOriginVerify }
+
+// Single-card removal proof and guarded freeze contract.
+def swipeFreezeVerify = tasks.register('verifySwipeFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.SwipeFreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn swipeFreezeVerify }
