@@ -54,3 +54,11 @@ Correlate task ID and event time with the system event. Home and ordinary applic
 Reversal: deselect the launcher scope and restart the launcher. No added service, permission, timer or persistent Root process.
 
 AOSP interface: https://android.googlesource.com/platform/frameworks/base/+/android16-release/core/java/android/app/ActivityTaskManager.java
+
+## RC4C experimental single-card execution
+
+Default OFF. The in-app switch requires usage access, an explicitly enabled existing automatic freeze service, and manual LSPosed scope for the actual launcher. This supersedes the read-only single-card path of RC4B only when explicitly enabled. The raw callback remains insufficient: the launcher adapter obtains bounded recent-task snapshots before and after a successful removeTask call, checks the target user, and rejects any remaining task of the same package. The provider authenticates the current system default launcher and its Binder UID; the existing service queues at most eight pending jobs, rejects repeated task IDs within a 30-second window, validates installation identity and existing rules, and rechecks usage events, screen/lock state, audio, notification and UID state before force-stop. No polling or new service. Usage events can arrive late, and a reopen race remains possible; physical testing is mandatory. Recents snapshots can be incomplete on vendor builds, so these are candidate guards, not a proof of full vendor compatibility. Launcher-side synchronous Binder queries are limited to removal events; their latency must be measured. Clear-all remains diagnostic only. No System Framework scope.
+
+The Facebook provider pilot additionally requires a current matching existing lock or exit rule for the installed target. It remains limited to observed source/component pairs; it does not prevent all wake mechanisms. Disable individual source switches or remove source scopes to roll back.
+
+Acceptance: successful swipe on an enrolled third-party test app, Home/app switch negative controls, multiple cards of the same app, rapid reopen, automatic service stopped, usage access revoked, expired/duplicate task event, target reinstalled, audio/foreground protection, user/profile mismatch, and launcher stability. Do not enable on payment apps until behavior is verified. 
