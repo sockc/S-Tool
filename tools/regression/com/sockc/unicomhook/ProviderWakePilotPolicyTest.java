@@ -12,6 +12,10 @@ public final class ProviderWakePilotPolicyTest {
         check(!ProviderWakePilotPolicy.match(e,t,sp,"example.facebook.provider"));
         check(!ProviderWakePilotPolicy.match(t,t,sp,"example.facebook.provider"));
         check(!ProviderWakePilotPolicy.match("com.facebook.appmanager",t,sp,"example.facebook.provider"));
+        String meta=ProviderWakePilotPolicy.META;
+        check(ProviderWakePilotPolicy.match(meta,t,"com.facebook.fdidlite.FDIDLiteProvider","example.fdid"));
+        check(!ProviderWakePilotPolicy.match(s,t,"com.facebook.fdidlite.FDIDLiteProvider","example.fdid"));
+        check(ProviderWakePilotPolicy.validCaller(new String[]{meta},meta));
         check(!ProviderWakePilotPolicy.match(s,"com.other.app",sp,"example.facebook.provider"));
         for(String a:new String[]{null,"","0@example.facebook","example/facebook","example facebook","example.*","com.sockc.unicomhook.config"})
             check(!ProviderWakePilotPolicy.validAuthority(a));
