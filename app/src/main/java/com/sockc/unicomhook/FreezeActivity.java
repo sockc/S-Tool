@@ -47,6 +47,7 @@ public final class FreezeActivity extends ToolActivity {
         rootStatus=label("",12,ToolUi.MUTED,false);
         lockBox.addView(rootStatus);
         ToolUi.addEntry(lockBox,ToolUi.entry(this,"shield","检查 Root","仅点击时申请授权并核验",()->checkRoot()).root);
+        ToolUi.addEntry(lockBox,ToolUi.entry(this,"apps","取消自动恢复","停止服务并清除上次启用状态",()->cancelRestore()).root);
         add(lockBox,10);
         LinearLayout exitBox=ToolUi.group(this);
         ToolUi.addEntry(exitBox,ToolUi.entry(this,"apps","退出前台延迟冻结","独立应用策略 · 使用情况访问授权",()->openUsageSettings()).root);
@@ -99,8 +100,16 @@ public final class FreezeActivity extends ToolActivity {
         lockStatus.setText("锁屏延迟冻结 · "+lockStore.snapshot().size()+" 个应用\n"+(LockFreezeService.running?LockFreezeService.status:"未启用")+"\n上次："+LockFreezeService.lastResult);
         lockStatus.append("\n退出冻结 · "+exitStore.rules().size()+" 个应用 · "+(LockFreezeService.running?ExitFreezeMonitor.status:ExitFreezeMonitor.permitted(this)?"待开启":"未授权"));
         if(!LockFreezeService.running)lockStatus.append("\n"+(runStore.requested()?"上次启用 · 当前服务未运行":runStore.last()));
-        lockToggle.setText(LockFreezeService.running?"停止自动冻结":"开启 / 恢复自动冻结");
+        lockToggle.setText(LockFreezeService.running?"停止自动冻结":runStore.requested()?"恢复自动冻结":"开启自动冻结");
         delayButton.setText("延迟 "+lockStore.delay()+" 秒");
+    }
+    private void cancelRestore(){
+        if(busy||!resumed)return;
+        if(!runStore.stopped("已手动取消自动恢复")){toast("保存失败");return;}
+        if(LockFreezeService.running)try{
+            startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.STOP));
+        }catch(Exception e){stopService(new Intent(this,LockFreezeService.class));}
+        refreshLock();lockToggle.postDelayed(()->{if(alive())refreshLock();},400);
     }
     private void checkRoot(){
         if(busy||!resumed)return;
