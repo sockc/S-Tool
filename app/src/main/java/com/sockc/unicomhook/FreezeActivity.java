@@ -20,7 +20,7 @@ public final class FreezeActivity extends ToolActivity {
     private LinearLayout body,rows;
     private EditText search;
     private TextView status,lockStatus,rootStatus;
-    private Button lockToggle,delayButton,quickButton;
+    private Button lockToggle,delayButton,quickButton,quickBatchButton;
     private TextView quickStatus;
     private volatile long quickGeneration;
     private LockFreezeStore lockStore;
@@ -54,7 +54,9 @@ public final class FreezeActivity extends ToolActivity {
         add(lockBox,10);
         LinearLayout quickBox=ToolUi.group(this);
         quickButton=new Button(this);quickButton.setText("一键冻结");ToolUi.styleButton(quickButton,false);
-        quickBox.addView(quickButton);quickButton.setOnClickListener(v->quickAll());
+        quickBatchButton=new Button(this);quickBatchButton.setText("批量冻结");ToolUi.styleButton(quickBatchButton,false);
+        LinearLayout quickActions=new LinearLayout(this);ToolUi.addPair(quickActions,quickButton,quickBatchButton);
+        quickBox.addView(quickActions);quickButton.setOnClickListener(v->quickAll());quickBatchButton.setOnClickListener(v->quickBatch());
         quickStatus=label("仅处理已配置名单，不开启后台服务",12,ToolUi.MUTED,false);
         quickBox.addView(quickStatus);add(quickBox,6);
         LinearLayout exitBox=ToolUi.group(this);
@@ -110,7 +112,7 @@ public final class FreezeActivity extends ToolActivity {
         if(!LockFreezeService.running)lockStatus.append("\n"+(runStore.requested()?"上次启用 · 当前服务未运行":runStore.last()));
         lockToggle.setText(LockFreezeService.running?"停止自动冻结":runStore.requested()?"恢复自动冻结":"开启自动冻结");
         delayButton.setText("延迟 "+lockStore.delay()+" 秒");
-        quickButton.setEnabled(!busy);
+        quickButton.setEnabled(!busy);quickBatchButton.setEnabled(!busy&&!apps.isEmpty());
     }
     private void cancelRestore(){
         if(busy||!resumed)return;
@@ -130,6 +132,32 @@ public final class FreezeActivity extends ToolActivity {
                 .setMessage("忽略延迟，沿用各应用的锁屏严格模式设置。跳过活跃应用和受保护应用。可能中断消息、下载和同步；不改变自动冻结服务状态。离开页面取消未执行任务。")
                 .setNegativeButton("取消",null).setPositiveButton("立即冻结",(d,w)->{
                     startQuick(guard->QuickFreeze.all(getApplicationContext(),plan,guard));
+                }).show();
+    }
+    private void quickBatch(){
+        if(busy||!resumed)return;
+        List<RootFreeze.Target> visible=visibleApps();
+        if(visible.isEmpty()){toast("没有可冻结应用");return;}
+        String[] labels=new String[visible.size()];boolean[] checked=new boolean[visible.size()];
+        List<QuickFreezePolicy.Entry> snapshots=new ArrayList<>();
+        try{
+            for(int i=0;i<visible.size();i++){
+                RootFreeze.Target t=visible.get(i);labels[i]=t.label+" · "+t.pkg;
+                snapshots.add(QuickFreeze.explicit(t,lockStore.rule(t),exitStore.rule(t)));
+            }
+        }catch(IllegalArgumentException e){toast("应用身份已变化，请重新打开页面");return;}
+        new AlertDialog.Builder(this).setTitle("选择立即冻结的应用（当前筛选）")
+                .setMultiChoiceItems(labels,checked,(d,w,on)->checked[w]=on)
+                .setNegativeButton("取消",null).setPositiveButton("下一步",(d,w)->{
+                    List<QuickFreezePolicy.Entry> selected=new ArrayList<>();
+                    for(int i=0;i<checked.length;i++)if(checked[i])selected.add(snapshots.get(i));
+                    if(selected.isEmpty()){toast("请选择应用");return;}
+                    final List<QuickFreezePolicy.Entry> plan;
+                    try{plan=QuickFreezePolicy.explicitPlan(selected);}
+                    catch(IllegalArgumentException e){toast("每次最多冻结 "+QuickFreezePolicy.MAX_TARGETS+" 个应用");return;}
+                    new AlertDialog.Builder(this).setTitle("立即冻结 "+plan.size()+" 个应用？")
+                            .setMessage("仅本次处理所选应用，不改变冻结名单。遵守活动保护及已设严格模式，可能中断通知、下载和同步；离开页面取消未执行任务。")
+                            .setNegativeButton("取消",null).setPositiveButton("冻结",(a,x)->startQuick(guard->QuickFreeze.all(getApplicationContext(),plan,guard))).show();
                 }).show();
     }
     private void quickSingle(RootFreeze.Target t){
