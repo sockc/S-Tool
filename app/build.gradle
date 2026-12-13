@@ -136,6 +136,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/FreezeRootStatus.java'),
             file('src/main/java/com/sockc/unicomhook/FreezeRunPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/QuickFreezePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/SwipeProbePolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -423,3 +424,11 @@ def quickFreezeVerify = tasks.register('verifyQuickFreezePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.QuickFreezePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn quickFreezeVerify }
+
+// Read-only recent-task diagnostic contract.
+def swipeProbeVerify = tasks.register('verifySwipeProbePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.SwipeProbePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn swipeProbeVerify }
