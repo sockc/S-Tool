@@ -15,6 +15,7 @@ final class SwipeReopenGuard {
             UsageStatsManager manager=c.getSystemService(UsageStatsManager.class);
             if(manager==null)return false;
             long end=System.currentTimeMillis()+1;
+            FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.SWIPE_REOPEN_QUERY);
             UsageEvents events;
             if(Build.VERSION.SDK_INT>=35){
                 UsageEventsQuery query=new UsageEventsQuery.Builder(wall,end).setPackageNames(pkg)
