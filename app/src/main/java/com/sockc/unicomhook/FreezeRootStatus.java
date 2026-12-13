@@ -12,14 +12,18 @@ final class FreezeRootStatus {
     private static volatile Observation last=new Observation("尚未核验",0);
     private FreezeRootStatus(){}
     static synchronized String run(String command,int seconds)throws Exception{
+        long start=android.os.SystemClock.elapsedRealtime();
+        FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.ROOT_ATTEMPT);
         try{
             String result=RootCommandRunner.run(command,seconds);
             last=new Observation("最近 Root 核验成功",System.currentTimeMillis());return result;
         }catch(RootCommandRunner.Failure e){
+            FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.ROOT_FAILURE);
             last=new Observation(message(e.reason),System.currentTimeMillis());throw e;
         }catch(Exception e){
+            FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.ROOT_FAILURE);
             last=new Observation("Root 执行异常，状态未知",System.currentTimeMillis());throw e;
-        }
+        }finally{FreezeRuntimeStats.add(FreezeRuntimeStats.Event.ROOT_MS,android.os.SystemClock.elapsedRealtime()-start);}
     }
     static String message(RootCommandRunner.Reason reason){
         switch(reason){
