@@ -20,7 +20,9 @@ public final class FreezeActivity extends ToolActivity {
     private LinearLayout body,rows;
     private EditText search;
     private TextView status,lockStatus,rootStatus;
-    private Button lockToggle,delayButton;
+    private Button lockToggle,delayButton,quickButton;
+    private TextView quickStatus;
+    private volatile long quickGeneration;
     private LockFreezeStore lockStore;
     private ExitFreezeStore exitStore;
     private FreezeRunStore runStore;
@@ -29,7 +31,8 @@ public final class FreezeActivity extends ToolActivity {
     private final Map<String,android.graphics.drawable.Drawable> iconCache=new HashMap<>();
     private List<RootFreeze.Target> apps=Collections.emptyList();
     private final Map<String,FreezePolicy.State> observed=new HashMap<>();
-    private boolean busy,resumed;
+    private boolean busy;
+    private volatile boolean resumed;
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);ToolUi.window(this);lockStore=new LockFreezeStore(this);exitStore=new ExitFreezeStore(this);runStore=new FreezeRunStore(this);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(ToolUi.color(this,ToolUi.BG));
@@ -49,6 +52,11 @@ public final class FreezeActivity extends ToolActivity {
         ToolUi.addEntry(lockBox,ToolUi.entry(this,"shield","检查 Root","仅点击时申请授权并核验",()->checkRoot()).root);
         ToolUi.addEntry(lockBox,ToolUi.entry(this,"apps","取消自动恢复","停止服务并清除上次启用状态",()->cancelRestore()).root);
         add(lockBox,10);
+        LinearLayout quickBox=ToolUi.group(this);
+        quickButton=new Button(this);quickButton.setText("一键冻结");ToolUi.styleButton(quickButton,false);
+        quickBox.addView(quickButton);quickButton.setOnClickListener(v->quickAll());
+        quickStatus=label("仅处理已配置名单，不开启后台服务",12,ToolUi.MUTED,false);
+        quickBox.addView(quickStatus);add(quickBox,6);
         LinearLayout exitBox=ToolUi.group(this);
         ToolUi.addEntry(exitBox,ToolUi.entry(this,"apps","退出前台延迟冻结","独立应用策略 · 使用情况访问授权",()->openUsageSettings()).root);
         add(exitBox,6);
@@ -89,7 +97,7 @@ public final class FreezeActivity extends ToolActivity {
         load();
     }
     @Override protected void onResume(){super.onResume();resumed=true;if(lockStatus!=null){refreshLock();refreshExitService();}}
-    @Override protected void onPause(){resumed=false;super.onPause();}
+    @Override protected void onPause(){resumed=false;quickGeneration++;super.onPause();}
     private int dp(int n){return ToolUi.dp(this,n);}
     private TextView label(String t,int size,int token,boolean bold){return ToolUi.text(this,t,size,token,bold?Typeface.BOLD:Typeface.NORMAL);}
     private void add(View v,int top){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(top);body.addView(v,p);}
@@ -102,6 +110,7 @@ public final class FreezeActivity extends ToolActivity {
         if(!LockFreezeService.running)lockStatus.append("\n"+(runStore.requested()?"上次启用 · 当前服务未运行":runStore.last()));
         lockToggle.setText(LockFreezeService.running?"停止自动冻结":runStore.requested()?"恢复自动冻结":"开启自动冻结");
         delayButton.setText("延迟 "+lockStore.delay()+" 秒");
+        quickButton.setEnabled(!busy);
     }
     private void cancelRestore(){
         if(busy||!resumed)return;
@@ -110,6 +119,44 @@ public final class FreezeActivity extends ToolActivity {
             startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.STOP));
         }catch(Exception e){stopService(new Intent(this,LockFreezeService.class));}
         refreshLock();lockToggle.postDelayed(()->{if(alive())refreshLock();},400);
+    }
+    private void quickAll(){
+        if(busy||!resumed)return;
+        final List<QuickFreezePolicy.Entry> plan;
+        try{plan=QuickFreezePolicy.plan(lockStore.rules(),exitStore.rules());}
+        catch(Exception e){toast("冻结名单无效，请检查配置");return;}
+        if(plan.isEmpty()){toast("请先配置锁屏或退出冻结名单");return;}
+        new AlertDialog.Builder(this).setTitle("一键冻结 "+plan.size()+" 个已配置应用？")
+                .setMessage("忽略延迟，沿用各应用的锁屏严格模式设置。跳过活跃应用和受保护应用。可能中断消息、下载和同步；不改变自动冻结服务状态。离开页面取消未执行任务。")
+                .setNegativeButton("取消",null).setPositiveButton("立即冻结",(d,w)->{
+                    startQuick(guard->QuickFreeze.all(getApplicationContext(),plan,guard));
+                }).show();
+    }
+    private void quickSingle(RootFreeze.Target t){
+        if(busy||!resumed)return;
+        LockFreezePolicy.Rule lock=lockStore.rule(t),exit=exitStore.rule(t);
+        new AlertDialog.Builder(this).setTitle("立即冻结 "+t.label+"？")
+                .setMessage("仅处理此应用，遵守前台及播放、通话保护。"+(lock!=null&&lock.strict?"按已设严格模式执行，可能中断普通后台服务。":"按普通保护模式执行。")+"不改变冻结名单或自动服务。")
+                .setNegativeButton("取消",null).setPositiveButton("冻结",(d,w)->{
+                    startQuick(guard->QuickFreeze.single(getApplicationContext(),t,lock,exit,guard));
+                }).show();
+    }
+    private interface QuickAction {QuickFreeze.Result execute(java.util.function.BooleanSupplier guard);}
+    private void startQuick(QuickAction action){
+        if(busy||!resumed)return;
+        long token=++quickGeneration;
+        busy=true;quickStatus.setText("正在核验并冻结…");render();
+        WORK.execute(()->{
+            QuickFreeze.Result result;
+            try{result=action.execute(()->resumed&&quickGeneration==token);}
+            catch(Exception e){result=new QuickFreeze.Result();result.error="立即冻结任务异常";}
+            final QuickFreeze.Result done=result;
+            runOnUiThread(()->{
+                if(!alive())return;busy=false;observed.putAll(done.observed);
+                quickStatus.setText(done.summary()+(done.error==null?"":" · "+done.error));render();
+                if(resumed)toast(done.summary()+(done.error==null?"":"\n"+done.error));
+            });
+        });
     }
     private void checkRoot(){
         if(busy||!resumed)return;
@@ -317,7 +364,10 @@ public final class FreezeActivity extends ToolActivity {
         if(state!=null)detail+=" · "+describe(state);
         TextView sub=label(detail,12,ToolUi.MUTED,false);sub.setMaxLines(2);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);copy.addView(sub);
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);cp.setMarginStart(dp(10));row.addView(copy,cp);
-        row.addView(label(configured(app)?"已配置 ›":"›",12,configured(app)?ToolUi.ACCENT:ToolUi.MUTED,false));
+        TextView freeze=label("冻结",13,ToolUi.ACCENT,true);
+        freeze.setGravity(android.view.Gravity.CENTER);freeze.setMinWidth(dp(48));freeze.setMinHeight(dp(44));freeze.setFocusable(true);freeze.setEnabled(!busy);
+        freeze.setContentDescription("立即冻结 "+app.label);freeze.setOnClickListener(v->quickSingle(app));row.addView(freeze);
+        row.addView(label("›",16,ToolUi.MUTED,false));
         row.setFocusable(true);row.setOnClickListener(v->manage(app));return row;
     }
     private void render(){
