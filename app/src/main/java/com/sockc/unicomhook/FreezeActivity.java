@@ -25,6 +25,7 @@ public final class FreezeActivity extends ToolActivity {
     private static long diagnosticAt;
     private TextView quickStatus;
     private volatile long quickGeneration;
+    private long startGeneration;
     private LockFreezeStore lockStore;
     private ExitFreezeStore exitStore;
     private FreezeRunStore runStore;
@@ -207,6 +208,7 @@ public final class FreezeActivity extends ToolActivity {
     }
     private void cancelRestore(){
         if(!resumed)return;
+        startGeneration++;
         if(!runStore.stopped("已手动取消自动恢复")){toast("保存失败");return;}
         if(LockFreezeService.running)try{
             startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.STOP));
@@ -345,7 +347,10 @@ public final class FreezeActivity extends ToolActivity {
     }
     private void toggleService(){
         if(!resumed)return;
-        if(LockFreezeService.running){if(!runStore.stopped("已手动停止")){toast("停止设置保存失败");return;}startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.STOP));lockToggle.setText("正在停止…");lockToggle.postDelayed(()->{if(alive())refreshLock();},400);return;}
+        if(LockFreezeService.running){startGeneration++;if(!runStore.stopped("已手动停止")){toast("停止设置保存失败");return;}
+            try{startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.STOP));}
+            catch(Exception e){stopService(new Intent(this,LockFreezeService.class));}
+            lockToggle.setText("正在停止…");lockToggle.postDelayed(()->{if(alive())refreshLock();},400);return;}
         if(busy)return;
         if(runStore.modes()==FreezeModePolicy.MANUAL){chooseModes();return;}
         if(lockStore.rules().isEmpty()&&exitStore.rules().isEmpty()){toast("先选择至少一个冻结应用");return;}
@@ -361,6 +366,7 @@ public final class FreezeActivity extends ToolActivity {
         new AlertDialog.Builder(this).setTitle("开启智能冻结？")
                 .setMessage("仅对已选择的应用生效。显示可停止的服务通知；可独立开启开机恢复，异常退出后可手动恢复。冻结可能中断通知和后台任务。")
                 .setNegativeButton("取消",null).setPositiveButton("开启",(d,w)->{
+                    final long generation=++startGeneration,revision=runStore.modeRevision();
                     busy=true;render();
                     WORK.execute(()->{
                         String failure=null;
@@ -368,8 +374,9 @@ public final class FreezeActivity extends ToolActivity {
                         final String error=failure;
                         runOnUiThread(()->{
                             if(!alive())return;busy=false;render();
-                            if(!resumed)return;
+                            if(!resumed||generation!=startGeneration||revision!=runStore.modeRevision())return;
                             if(error!=null){toast(error);return;}
+                            if(!runStore.usable()||!FreezeRunStore.notifications(this)){toast("冻结配置或授权已变化，请重新开启");return;}
                             try{startForegroundService(new Intent(this,LockFreezeService.class));lockToggle.postDelayed(()->{if(alive())refreshLock();},500);}
                             catch(Exception e){toast("无法开启锁屏冻结服务");}
                         });
