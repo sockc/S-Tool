@@ -16,7 +16,9 @@ final class SwipeTaskSnapshot {
     static final class Pending {
         final Context c;final int task,user;final long elapsed,wall;
         final List<SwipeFreezePolicy.Task> before;
-        Pending(Context c,int task,int user,List<SwipeFreezePolicy.Task> before){
+        final String session;final long revision;
+        Pending(Context c,int task,int user,List<SwipeFreezePolicy.Task> before,String session,long revision){
+            this.session=session;this.revision=revision;
             this.c=c;this.task=task;this.user=user;this.before=before;
             elapsed=SystemClock.elapsedRealtime();wall=System.currentTimeMillis();
         }
@@ -36,11 +38,13 @@ final class SwipeTaskSnapshot {
             Bundle b=new Bundle();b.putString("op","ready");
             Bundle out=query(c,source,b);
             if(out==null||!out.getBoolean("ready"))return null;
+            String session=out.getString("session");long revision=out.getLong("revision",-1);
+            if(session==null||session.length()!=36||revision<0)return null;
             List<SwipeFreezePolicy.Task> list=read(c);
             if(list==null)return null;
             int user=android.os.Process.myUid()/100000;
             int matches=0;for(SwipeFreezePolicy.Task t:list)if(t.id==task&&t.user==user)matches++;
-            return matches==1?new Pending(c,task,user,list):null;
+            return matches==1?new Pending(c,task,user,list,session,revision):null;
         }catch(Throwable e){return null;}
     }
     static void after(String source,Pending p){
@@ -50,6 +54,7 @@ final class SwipeTaskSnapshot {
             if(pkg==null||!SwipeFreezePolicy.fresh(p.elapsed,SystemClock.elapsedRealtime()))return;
             Bundle b=new Bundle();b.putString("op","removed");b.putString("pkg",pkg);b.putInt("task",p.task);
             b.putInt("user",p.user);b.putLong("elapsed",p.elapsed);b.putLong("wall",p.wall);
+            b.putString("session",p.session);b.putLong("revision",p.revision);
             Bundle out=query(p.c,source,b);
             if(out!=null&&out.getBoolean("queued"))Log.i(SwipeOriginHook.TAG,"single-card candidate queued taskId="+p.task+" pkg="+pkg);
         }catch(Throwable ignored){}
