@@ -19,8 +19,10 @@ public final class FreezeActivity extends ToolActivity {
     private static final ExecutorService WORK=Executors.newSingleThreadExecutor();
     private LinearLayout body,rows;
     private EditText search;
-    private TextView status,lockStatus,rootStatus;
-    private Button lockToggle,delayButton,quickButton,quickBatchButton,modeButton;
+    private TextView status,lockStatus;
+    private Button lockToggle,quickButton,quickBatchButton,modeButton;
+    private long[] diagnosticBaseline;
+    private long diagnosticAt;
     private TextView quickStatus;
     private volatile long quickGeneration;
     private LockFreezeStore lockStore;
@@ -37,57 +39,23 @@ public final class FreezeActivity extends ToolActivity {
         super.onCreate(state);ToolUi.window(this);lockStore=new LockFreezeStore(this);exitStore=new ExitFreezeStore(this);runStore=new FreezeRunStore(this);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(ToolUi.color(this,ToolUi.BG));
         body=ToolUi.column(this);body.setPadding(dp(16),dp(12),dp(16),dp(16));scroll.addView(body);setContentView(scroll);
-        TextView back=label("‹ 返回",15,ToolUi.ACCENT,true);back.setMinHeight(dp(48));back.setGravity(android.view.Gravity.CENTER_VERTICAL);back.setFocusable(true);back.setOnClickListener(v->finish());add(back,0);
-        add(label("应用冻结",25,ToolUi.TEXT,true),4);
-        add(label("彩色图标 · Root 强行停止 · 点击原图标即可重新启动",13,ToolUi.MUTED,false),5);
-        add(label("只操作明确选择的应用，不解除 Thanox 的挂起。冻结期间通知、同步、下载、收款提醒可能中断。",12,ToolUi.MUTED,false),8);
-        LinearLayout lockBox=ToolUi.group(this);
-        lockStatus=label("",13,ToolUi.TEXT,false);lockBox.addView(lockStatus);
-        LinearLayout actions=new LinearLayout(this);
-        lockToggle=new Button(this);delayButton=new Button(this);ToolUi.styleButton(lockToggle,false);ToolUi.styleButton(delayButton,false);
-        ToolUi.addPair(actions,lockToggle,delayButton);lockBox.addView(actions);
-        lockToggle.setOnClickListener(v->toggleService());delayButton.setOnClickListener(v->chooseDelay());
-        rootStatus=label("",12,ToolUi.MUTED,false);
-        lockBox.addView(rootStatus);
-        ToolUi.addEntry(lockBox,ToolUi.entry(this,"shield","检查 Root","仅点击时申请授权并核验",()->checkRoot()).root);
-        ToolUi.addEntry(lockBox,ToolUi.entry(this,"apps","取消自动恢复","停止服务并清除上次启用状态",()->cancelRestore()).root);
-        add(lockBox,10);
-        LinearLayout quickBox=ToolUi.group(this);
+        LinearLayout header=new LinearLayout(this);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView back=label("‹",26,ToolUi.ACCENT,true);back.setMinHeight(dp(44));back.setMinWidth(dp(44));back.setGravity(android.view.Gravity.CENTER_VERTICAL);back.setContentDescription("返回");back.setFocusable(true);back.setOnClickListener(v->finish());header.addView(back);
+        TextView title=label("应用冻结",22,ToolUi.TEXT,true);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView more=label("设置",14,ToolUi.ACCENT,true);more.setMinHeight(dp(44));more.setMinWidth(dp(48));more.setGravity(android.view.Gravity.CENTER);more.setFocusable(true);more.setOnClickListener(v->advanced());header.addView(more);add(header,0);
+        LinearLayout controls=ToolUi.group(this);
+        lockStatus=label("",13,ToolUi.TEXT,false);lockStatus.setMaxLines(3);controls.addView(lockStatus);
+        LinearLayout modes=new LinearLayout(this);
+        modeButton=new Button(this);lockToggle=new Button(this);ToolUi.styleButton(modeButton,false);ToolUi.styleButton(lockToggle,false);
+        modeButton.setOnClickListener(v->chooseModes());lockToggle.setOnClickListener(v->toggleService());
+        ToolUi.addPair(modes,modeButton,lockToggle);controls.addView(modes);
+        LinearLayout quickActions=new LinearLayout(this);
         quickButton=new Button(this);quickButton.setText("一键冻结");ToolUi.styleButton(quickButton,false);
         quickBatchButton=new Button(this);quickBatchButton.setText("批量冻结");ToolUi.styleButton(quickBatchButton,false);
-        LinearLayout quickActions=new LinearLayout(this);ToolUi.addPair(quickActions,quickButton,quickBatchButton);
-        quickBox.addView(quickActions);quickButton.setOnClickListener(v->quickAll());quickBatchButton.setOnClickListener(v->quickBatch());
-        quickStatus=label("仅处理已配置名单，不开启后台服务",12,ToolUi.MUTED,false);
-        quickBox.addView(quickStatus);
-        modeButton=new Button(this);ToolUi.styleButton(modeButton,false);
-        modeButton.setOnClickListener(v->chooseModes());quickBox.addView(modeButton);
-        ToolUi.addEntry(quickBox,ToolUi.entry(this,"apps","划卡事件诊断","Root 只读核验 · 不执行冻结",()->probeSwipe()).root);
-        ToolUi.addEntry(quickBox,ToolUi.entry(this,"shield","关联唤醒保护（试验）","Facebook · Spotify / Edge / Meta · 默认关闭",()->providerPilot()).root);
-        add(quickBox,6);
-        LinearLayout exitBox=ToolUi.group(this);
-        ToolUi.addEntry(exitBox,ToolUi.entry(this,"apps","退出前台延迟冻结","独立应用策略 · 使用情况访问授权",()->openUsageSettings()).root);
-        add(exitBox,6);
-        CheckBox boot=new CheckBox(this);boot.setText("开机恢复已开启的冻结服务");
-        boot.setTextColor(ToolUi.color(this,ToolUi.TEXT));boot.setChecked(runStore.boot());add(boot,2);
-        boot.setOnCheckedChangeListener((button,on)->{
-            if(on){new AlertDialog.Builder(this).setTitle("开启开机恢复？")
-                    .setMessage("仅在上次服务处于启用状态时，于开机解锁后恢复通知及监听。手动停止或 Root 失败后不会自动恢复。系统可能限制开机启动；请在 Root 管理器授权。")
-                    .setNegativeButton("取消",(d,w)->boot.setChecked(false)).setOnCancelListener(d->boot.setChecked(false))
-                    .setPositiveButton("开启",(d,w)->{if(!runStore.boot(true)){toast("保存失败");boot.setChecked(false);}}).show();}
-            else if(!runStore.boot(false))toast("保存失败，请重新进入设置");
-        });
-        CheckBox recheck=new CheckBox(this);recheck.setText("严格冻结后复查一次（120 秒）");
-        recheck.setTextColor(ToolUi.color(this,ToolUi.TEXT));recheck.setChecked(lockStore.recheck());add(recheck,4);
-        recheck.setOnCheckedChangeListener((button,on)->{
-            if(on){
-                new AlertDialog.Builder(this).setTitle("开启锁屏再次冻结保护？")
-                        .setMessage("仅复查本轮严格模式已确认停止的应用，至少120秒后执行一次。亮屏取消；不在亮屏时拦截启动。再次冻结可能中断后台任务和通知。")
-                        .setNegativeButton("取消",(d,w)->recheck.setChecked(false))
-                        .setOnCancelListener(d->recheck.setChecked(false))
-                        .setPositiveButton("开启",(d,w)->{if(!lockStore.recheck(true)){toast("保存失败");recheck.setChecked(false);}}).show();
-            }else if(!lockStore.recheck(false)){toast("保存失败，请重新进入设置");}
-        });
-        add(label("锁屏后至少等待设定时间，亮屏取消未执行任务。只处理已选应用，活动服务及播放/通话时跳过。系统省电可能延后执行。",12,ToolUi.MUTED,false),6);
+        ToolUi.addPair(quickActions,quickButton,quickBatchButton);controls.addView(quickActions);
+        quickButton.setOnClickListener(v->quickAll());quickBatchButton.setOnClickListener(v->quickBatch());
+        quickStatus=label("仅处理所选应用 · 不开启自动服务",12,ToolUi.MUTED,false);quickStatus.setMaxLines(2);controls.addView(quickStatus);
+        add(controls,4);
         search=new EditText(this);search.setSingleLine(true);search.setHint("搜索应用名称或包名");ToolUi.styleInput(search);add(search,10);
         LinearLayout filters=new LinearLayout(this);
         filterButton=new Button(this);batchButton=new Button(this);ToolUi.styleButton(filterButton,false);ToolUi.styleButton(batchButton,false);
@@ -111,18 +79,90 @@ public final class FreezeActivity extends ToolActivity {
     private boolean alive(){return !isFinishing()&&!isDestroyed();}
     private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     private void refreshLock(){
-        rootStatus.setText(FreezeRootStatus.describe());
         int mask=runStore.modes();
-        modeButton.setText("运行模式："+FreezeModePolicy.label(mask));
-        lockStatus.setText("锁屏冻结 "+(runStore.mode(FreezeModePolicy.LOCK)?"开启":"关闭")+" · "+lockStore.rules().size()+" 个应用\n"+(LockFreezeService.running?LockFreezeService.status:"未启用")+"\n上次："+LockFreezeService.lastResult);
-        lockStatus.append("\n退出冻结 · "+exitStore.rules().size()+" 个应用 · "+(!runStore.mode(FreezeModePolicy.EXIT)?"已关闭":LockFreezeService.running?ExitFreezeMonitor.status:ExitFreezeMonitor.permitted(this)?"待开启":"未授权"));
-        lockStatus.append("\n划卡冻结 · "+(runStore.mode(FreezeModePolicy.SWIPE)?"已选择（试验）":"已关闭"));
-        if(!LockFreezeService.running)lockStatus.append("\n"+(runStore.requested()?"上次启用 · 当前服务未运行":runStore.last()));
+        modeButton.setText(FreezeModePolicy.label(mask));
+        lockStatus.setText((LockFreezeService.running?"自动冻结运行中":runStore.requested()?"服务未运行 · 可恢复":"自动冻结已停止")
+                +" · 锁屏"+lockStore.rules().size()+" / 退出"+exitStore.rules().size()+" 项\n"
+                +(LockFreezeService.running?LockFreezeService.status:"上次："+runStore.last()));
         lockToggle.setText(LockFreezeService.running?"停止自动冻结":runStore.requested()?"恢复自动冻结":"开启自动冻结");
-        delayButton.setText("延迟 "+lockStore.delay()+" 秒");
-        delayButton.setEnabled(runStore.mode(FreezeModePolicy.LOCK));
+        lockToggle.setEnabled(LockFreezeService.running||!busy);
         modeButton.setEnabled(!busy);
         quickButton.setEnabled(!busy);quickBatchButton.setEnabled(!busy&&!apps.isEmpty());
+    }
+    private void advanced(){
+        if(!resumed)return;
+        String[] items={"运行与耗电诊断","检查 Root","锁屏延迟 "+lockStore.delay()+" 秒","开机恢复 / 严格复查","使用情况访问授权","划卡事件诊断","关联唤醒保护（试验）","取消自动恢复","使用说明"};
+        new AlertDialog.Builder(this).setTitle("冻结设置").setItems(items,(d,w)->{
+            switch(w){
+                case 0:diagnostics();break;
+                case 1:checkRoot();break;
+                case 2:if(!busy)chooseDelay();break;
+                case 3:if(!busy)advancedSwitches();break;
+                case 4:if(!busy)openUsageSettings();break;
+                case 5:probeSwipe();break;
+                case 6:providerPilot();break;
+                case 7:cancelRestore();break;
+                case 8:new AlertDialog.Builder(this).setTitle("使用说明")
+                    .setMessage("只处理明确选择的应用；不解除 Thanox 挂起。强行停止可能中断通知、同步、下载、收款提醒。划卡及关联唤醒保护为试验功能。乖巧模式在应用独立菜单，修改 AppOps 前保存原值，卸载或清除 S-Tool 数据前请恢复。停止自动冻结不会关闭已启用的独立 Provider 防唤醒或恢复乖巧设置。")
+                    .setPositiveButton("关闭",null).show();break;
+            }
+        }).setNegativeButton("关闭",null).show();
+    }
+    private void advancedSwitches(){
+        LinearLayout fields=ToolUi.column(this);fields.setPadding(dp(16),dp(8),dp(16),dp(8));
+        CheckBox boot=new CheckBox(this);boot.setText("开机恢复已开启的冻结服务");
+        boot.setTextColor(ToolUi.color(this,ToolUi.TEXT));boot.setChecked(runStore.boot());fields.addView(boot);
+        boot.setOnCheckedChangeListener((button,on)->{
+            if(on){new AlertDialog.Builder(this).setTitle("开启开机恢复？")
+                    .setMessage("仅在上次服务处于启用状态时，于开机解锁后恢复通知及监听。手动停止或 Root 失败后不会自动恢复。系统可能限制开机启动；请在 Root 管理器授权。")
+                    .setNegativeButton("取消",(d,w)->boot.setChecked(false)).setOnCancelListener(d->boot.setChecked(false))
+                    .setPositiveButton("开启",(d,w)->{if(!runStore.boot(true)){toast("保存失败");boot.setChecked(false);}}).show();}
+            else if(!runStore.boot(false))toast("保存失败，请重新进入设置");
+        });
+        CheckBox recheck=new CheckBox(this);recheck.setText("严格冻结后复查一次（120 秒）");
+        recheck.setTextColor(ToolUi.color(this,ToolUi.TEXT));recheck.setChecked(lockStore.recheck());fields.addView(recheck);
+        recheck.setOnCheckedChangeListener((button,on)->{
+            if(on){
+                new AlertDialog.Builder(this).setTitle("开启锁屏再次冻结保护？")
+                        .setMessage("仅复查本轮严格模式已确认停止的应用，至少120秒后执行一次。亮屏取消；不在亮屏时拦截启动。再次冻结可能中断后台任务和通知。")
+                        .setNegativeButton("取消",(d,w)->recheck.setChecked(false))
+                        .setOnCancelListener(d->recheck.setChecked(false))
+                        .setPositiveButton("开启",(d,w)->{if(!lockStore.recheck(true)){toast("保存失败");recheck.setChecked(false);}}).show();
+            }else if(!lockStore.recheck(false)){toast("保存失败，请重新进入设置");}
+        });
+        new AlertDialog.Builder(this).setTitle("开机恢复 / 严格复查").setView(fields).setPositiveButton("关闭",null).show();
+    }
+    private void diagnostics(){
+        long[] now=FreezeRuntimeStats.snapshot();
+        long elapsed=android.os.SystemClock.elapsedRealtime();
+        String report="运行模式："+FreezeModePolicy.label(runStore.modes())+"\n服务："+(LockFreezeService.running?"运行中":"未运行")
+                +"\n"+FreezeRootStatus.describe()+"\n当前状态："+LockFreezeService.status+"\n上次："+LockFreezeService.lastResult
+                +"\n退出检测："+ExitFreezeMonitor.status+"\n使用情况权限："+(ExitFreezeMonitor.permitted(this)?"已授权":"未授权")
+                +"\n通知权限："+(FreezeRunStore.notifications(this)?"可用":"未开启")+"\n\n"
+                +(diagnosticBaseline==null?"本进程累计（重启清零）":"自标记起 "+Math.max(0,(elapsed-diagnosticAt)/1000)+" 秒的增量")
+                +"\n"+diagnosticCounters(now)+"\n\n仅统计实际执行次数及时间，不是电池耗电量；不含来源应用进程的 Hook 开销。";
+        TextView detail=label(report,13,ToolUi.TEXT,false);detail.setTextIsSelectable(true);detail.setPadding(dp(16),dp(8),dp(16),dp(8));
+        ScrollView scroll=new ScrollView(this);scroll.addView(detail);
+        new AlertDialog.Builder(this).setTitle("运行与耗电诊断").setView(scroll)
+                .setNegativeButton("关闭",null).setNeutralButton("标记基线",(d,w)->{
+                    diagnosticBaseline=FreezeRuntimeStats.snapshot();diagnosticAt=android.os.SystemClock.elapsedRealtime();toast("已标记基线，下次查看显示增量");
+                }).setPositiveButton("复制",(d,w)->{
+                    android.content.ClipboardManager cm=getSystemService(android.content.ClipboardManager.class);
+                    if(cm!=null){cm.setPrimaryClip(android.content.ClipData.newPlainText("冻结运行诊断",report));toast("已复制");}
+                }).show();
+    }
+    private long count(long[] now,FreezeRuntimeStats.Event e){
+        return diagnosticBaseline==null?FreezeRuntimeStats.get(now,e):FreezeRuntimeStats.delta(diagnosticBaseline,now,e);
+    }
+    private String diagnosticCounters(long[] now){
+        return "Root 命令 "+count(now,FreezeRuntimeStats.Event.ROOT_ATTEMPT)+" 次 · 失败 "+count(now,FreezeRuntimeStats.Event.ROOT_FAILURE)
+                +" 次 · 耗时 "+count(now,FreezeRuntimeStats.Event.ROOT_MS)+" ms\n"
+                +"退出轮询 "+count(now,FreezeRuntimeStats.Event.EXIT_POLL)+" 次\n"
+                +"划卡重开核验 "+count(now,FreezeRuntimeStats.Event.SWIPE_REOPEN_QUERY)+" 次\n"
+                +"锁屏闹钟设置 "+count(now,FreezeRuntimeStats.Event.LOCK_ALARM_SET)+" 次\n"
+                +"锁屏 WakeLock "+count(now,FreezeRuntimeStats.Event.LOCK_WAKE_ACQUIRE)+" 次 · 估计持有 "+count(now,FreezeRuntimeStats.Event.LOCK_WAKE_MS)+" ms\n"
+                +"划卡入队 "+count(now,FreezeRuntimeStats.Event.SWIPE_QUEUED)+" · 已核验停止 "+count(now,FreezeRuntimeStats.Event.SWIPE_VERIFIED)
+                +" · 跳过 "+count(now,FreezeRuntimeStats.Event.SWIPE_SKIPPED)+" · 失败 "+count(now,FreezeRuntimeStats.Event.SWIPE_FAILED);
     }
     private void chooseModes(){
         if(busy||!resumed)return;
@@ -166,7 +206,7 @@ public final class FreezeActivity extends ToolActivity {
         else toast("运行模式已保存；服务未启用时需手动开启");
     }
     private void cancelRestore(){
-        if(busy||!resumed)return;
+        if(!resumed)return;
         if(!runStore.stopped("已手动取消自动恢复")){toast("保存失败");return;}
         if(LockFreezeService.running)try{
             startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.STOP));
@@ -304,8 +344,9 @@ public final class FreezeActivity extends ToolActivity {
                 }).setNegativeButton("取消",null).show();
     }
     private void toggleService(){
-        if(busy||!resumed)return;
+        if(!resumed)return;
         if(LockFreezeService.running){if(!runStore.stopped("已手动停止")){toast("停止设置保存失败");return;}startService(new Intent(this,LockFreezeService.class).setAction(LockFreezeService.STOP));lockToggle.setText("正在停止…");lockToggle.postDelayed(()->{if(alive())refreshLock();},400);return;}
+        if(busy)return;
         if(runStore.modes()==FreezeModePolicy.MANUAL){chooseModes();return;}
         if(lockStore.rules().isEmpty()&&exitStore.rules().isEmpty()){toast("先选择至少一个冻结应用");return;}
         if(!runStore.usable()){
@@ -467,7 +508,7 @@ public final class FreezeActivity extends ToolActivity {
             default:return "上次核验：状态未知";
         }
     }
-    private boolean configured(RootFreeze.Target app){return lockStore.selected(app)||exitStore.rule(app)!=null;}
+    private boolean configured(RootFreeze.Target app){return lockStore.selected(app)||exitStore.rule(app)!=null||GentleStore.recorded(this,app);}
     private List<RootFreeze.Target> visibleApps(){
         String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
         List<RootFreeze.Target> first=new ArrayList<>(),rest=new ArrayList<>();
@@ -505,7 +546,7 @@ public final class FreezeActivity extends ToolActivity {
     }
     private View compactRow(RootFreeze.Target app){
         LinearLayout row=new LinearLayout(this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(52));row.setPadding(dp(4),dp(5),dp(4),dp(5));
+        row.setMinimumHeight(dp(48));row.setPadding(dp(4),dp(2),dp(4),dp(2));
         ImageView icon=new ImageView(this);
         android.graphics.drawable.Drawable image=iconCache.get(app.pkg);
         if(image==null)try{image=getPackageManager().getApplicationIcon(app.pkg);iconCache.put(app.pkg,image);}catch(Exception ignored){}
