@@ -7,7 +7,7 @@ import com.sockc.unicomhook.compat.XposedBridge;
 import java.lang.reflect.Method;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Explicit LSPosed launcher scope only. No extra Binder calls, Root, or system_server hook. */
+/** Explicit LSPosed launcher scope only. Bounded event-time Binder queries; no Root or system_server hook. */
 final class SwipeOriginHook {
     static final String TAG="S-Tool/Swipe";
     private static final AtomicBoolean installed=new AtomicBoolean();
@@ -18,8 +18,7 @@ final class SwipeOriginHook {
         try{
             Class<?> proxy=Class.forName("android.app.IActivityTaskManager$Stub$Proxy");
             Method single=proxy.getDeclaredMethod("removeTask",int.class);
-            Method all=proxy.getDeclaredMethod("removeAllVisibleRecentTasks");
-            if(single.getReturnType()!=boolean.class||all.getReturnType()!=void.class)
+            if(single.getReturnType()!=boolean.class)
                 throw new NoSuchMethodException("unexpected remove-task signature");
             first=XposedBridge.hookMethod(single,new XC_MethodHook(){
                 private final ThreadLocal<SwipeTaskSnapshot.Pending> pending=new ThreadLocal<>();
@@ -38,12 +37,16 @@ final class SwipeOriginHook {
                     }
                 }
             });
-            XposedBridge.hookMethod(all,new XC_MethodHook(){
-                @Override protected void afterHookedMethod(MethodHookParam param){
-                    if(SwipeOriginPolicy.clearAll(param.hasThrowable()))
-                        Log.i(TAG,"clearAll request returned source="+pkg);
-                }
-            });
+            try{
+                Method all=proxy.getDeclaredMethod("removeAllVisibleRecentTasks");
+                if(all.getReturnType()!=void.class)throw new NoSuchMethodException("unexpected clear-all signature");
+                XposedBridge.hookMethod(all,new XC_MethodHook(){
+                    @Override protected void afterHookedMethod(MethodHookParam param){
+                        if(SwipeOriginPolicy.clearAll(param.hasThrowable()))
+                            Log.i(TAG,"clearAll request returned source="+pkg);
+                    }
+                });
+            }catch(Throwable optional){Log.i(TAG,"clear-all diagnostic unavailable source="+pkg);}
             Log.i(TAG,"launcher single-card adapter ready source="+pkg);
         }catch(Throwable e){
             if(first!=null)try{first.unhook();}catch(Throwable ignored){}
