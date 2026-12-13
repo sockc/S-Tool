@@ -56,6 +56,7 @@ final class LockFreezePolicy {
         }
         synchronized void cancel(){generation++;deadline=0;consumed=true;}
         synchronized long deadline(){return deadline;}
+        synchronized boolean pendingDue(long token,long now){return token==generation&&!consumed&&deadline>0&&now>=deadline;}
         synchronized boolean claim(long token,long now,boolean interactive,boolean locked){
             if(token!=generation||consumed||!due(deadline,now,interactive,locked))return false;
             consumed=true;return true;
