@@ -21,8 +21,8 @@ public final class FreezeActivity extends ToolActivity {
     private EditText search;
     private TextView status,lockStatus;
     private Button lockToggle,quickButton,quickBatchButton,modeButton;
-    private long[] diagnosticBaseline;
-    private long diagnosticAt;
+    private static long[] diagnosticBaseline;
+    private static long diagnosticAt;
     private TextView quickStatus;
     private volatile long quickGeneration;
     private LockFreezeStore lockStore;
