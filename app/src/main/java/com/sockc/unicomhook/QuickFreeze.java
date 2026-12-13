@@ -21,6 +21,7 @@ final class QuickFreeze {
     static Result all(Context c,List<QuickFreezePolicy.Entry> plan,BooleanSupplier visible){
         Result r=new Result();r.unexecuted=plan.size();
         if(plan.isEmpty()||plan.size()>QuickFreezePolicy.MAX_TARGETS)return r;
+        try{plan=QuickFreezePolicy.explicitPlan(plan);}catch(IllegalArgumentException e){r.error="冻结名单无效";return r;}
         if(!RUNNING.compareAndSet(false,true)){r.error="已有立即冻结任务";return r;}
         try{
             long start=SystemClock.elapsedRealtime();
@@ -31,27 +32,22 @@ final class QuickFreeze {
                 r.unexecuted--;
                 try{
                     RootFreeze.Target t=RootFreeze.resolve(c,e.pkg);
-                    if(t==null||!e.matches(locks.rule(t),exits.rule(t))){r.skipped++;continue;}
-                    record(r,t,RootFreeze.stopWhenAllowed(c,t,e.strict(),()->allowed.getAsBoolean()&&e.matches(locks.rule(t),exits.rule(t))));
+                    if(!matches(e,t,locks,exits)){r.skipped++;continue;}
+                    record(r,t,RootFreeze.stopWhenAllowed(c,t,e.strict(),()->allowed.getAsBoolean()&&matches(e,t,locks,exits)));
                 }catch(RootCommandRunner.Failure failure){r.failed++;r.error=FreezeRootStatus.describe();break;}
                 catch(Exception failure){r.failed++;}
             }
         }finally{RUNNING.set(false);}
         return r;
     }
+    static QuickFreezePolicy.Entry explicit(RootFreeze.Target t,LockFreezePolicy.Rule lock,LockFreezePolicy.Rule exit){
+        return new QuickFreezePolicy.Entry(t.pkg,t.uid+":"+t.installedAt,lock,exit);
+    }
     static Result single(Context c,RootFreeze.Target t,LockFreezePolicy.Rule lock,LockFreezePolicy.Rule exit,BooleanSupplier visible){
-        Result r=new Result();r.unexecuted=1;
-        if(!RUNNING.compareAndSet(false,true)){r.error="已有立即冻结任务";return r;}
-        try{
-            long start=SystemClock.elapsedRealtime();LockFreezeStore locks=new LockFreezeStore(c);ExitFreezeStore exits=new ExitFreezeStore(c);
-            BooleanSupplier allowed=()->allowed(c,start,visible)&&Objects.equals(lock,locks.rule(t))&&Objects.equals(exit,exits.rule(t));
-            if(!allowed.getAsBoolean())return r;
-            r.unexecuted=0;
-            try{record(r,t,RootFreeze.stopWhenAllowed(c,t,lock!=null&&lock.strict,allowed));}
-            catch(RootCommandRunner.Failure failure){r.failed++;r.error=FreezeRootStatus.describe();}
-            catch(Exception failure){r.failed++;}
-        }finally{RUNNING.set(false);}
-        return r;
+        return all(c,QuickFreezePolicy.explicitPlan(Collections.singletonList(explicit(t,lock,exit))),visible);
+    }
+    private static boolean matches(QuickFreezePolicy.Entry e,RootFreeze.Target t,LockFreezeStore locks,ExitFreezeStore exits){
+        return t!=null&&e.matches(t.uid+":"+t.installedAt,locks.rule(t),exits.rule(t));
     }
     private static void record(Result r,RootFreeze.Target t,FreezePolicy.State state){
         if(state==FreezePolicy.State.STOPPED){r.verified++;r.observed.put(t.pkg,state);}
