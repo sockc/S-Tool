@@ -110,6 +110,7 @@ public final class LockFreezeService extends Service {
             swipePending.add(key);swipeRecent.put(key,event);
         }
         try{work.execute(()->{
+            boolean completed=false,failed=false;
             try{
                 RootFreeze.Target target=RootFreeze.resolve(this,pkg);
                 if(target==null)return;
@@ -123,12 +124,16 @@ public final class LockFreezeService extends Service {
                         &&FreezeRunStore.notifications(this);
                 if(!guard.getAsBoolean())return;
                 FreezePolicy.State result=RootFreeze.stopWhenAllowed(this,target,entry.strict(),guard);
+                completed=result==FreezePolicy.State.STOPPED;
                 lastResult="划卡："+target.label+" · "+(result==FreezePolicy.State.STOPPED?"已核验停止":"未执行或状态未确认");
                 main.post(()->{if(active)update(lastResult);});
-            }catch(RootCommandRunner.Failure e){if(active)haltRoot();}
-            catch(Exception e){/* Unknown or changed identity: skip. */}
-            finally{synchronized(swipePending){swipePending.remove(key);}}
-        });return true;}
+            }catch(RootCommandRunner.Failure e){failed=true;if(active)haltRoot();}
+            catch(Exception e){failed=true;}
+            finally{
+                FreezeRuntimeStats.hit(failed?FreezeRuntimeStats.Event.SWIPE_FAILED:completed?FreezeRuntimeStats.Event.SWIPE_VERIFIED:FreezeRuntimeStats.Event.SWIPE_SKIPPED);
+                synchronized(swipePending){swipePending.remove(key);}
+            }
+        });FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.SWIPE_QUEUED);return true;}
         catch(RejectedExecutionException e){synchronized(swipePending){swipePending.remove(key);}return false;}
     }
     private Notification notification(String message){
@@ -177,7 +182,7 @@ public final class LockFreezeService extends Service {
         if(alarms!=null){
             Intent i=new Intent(ALARM).setPackage(getPackageName()).putExtra("cycle",token);
             alarm=PendingIntent.getBroadcast(this,18204,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-            try{alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,cycle.deadline(),alarm);}
+            try{alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,cycle.deadline(),alarm);FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.LOCK_ALARM_SET);}
             catch(Exception ignored){/* Handler is best effort; never repeatedly wake the phone. */}
         }
         update(recheckGroup?"严格冻结 · "+delay+" 秒后复查一次":"锁屏后至少 "+delay+" 秒检查");
@@ -217,11 +222,11 @@ public final class LockFreezeService extends Service {
     private void runCycle(long token,Map<String,LockFreezePolicy.Rule> selected,boolean recheck,WakeFreezePolicy.Budget budget){
         int stopped=0,skipped=0,failed=0;
         long end=SystemClock.elapsedRealtime()+90000;
-        PowerManager.WakeLock wake=null;
+        PowerManager.WakeLock wake=null;long wakeStart=0;
         try{
             if(!allowed(token))return;
             wake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"S-Tool:LockFreeze");
-            wake.acquire(90000);
+            wake.acquire(90000);wakeStart=SystemClock.elapsedRealtime();FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.LOCK_WAKE_ACQUIRE);
             for(Map.Entry<String,LockFreezePolicy.Rule> row:selected.entrySet()){
                 if(!allowed(token)||SystemClock.elapsedRealtime()>=end)break;
                 try{
@@ -239,6 +244,7 @@ public final class LockFreezeService extends Service {
             }
         }finally{
             if(wake!=null&&wake.isHeld())wake.release();
+            if(wakeStart>0)FreezeRuntimeStats.add(FreezeRuntimeStats.Event.LOCK_WAKE_MS,Math.min(90000,Math.max(0,SystemClock.elapsedRealtime()-wakeStart)));
             final String result=(recheck?"复查：":"")+"已停止/原已停止 "+stopped+" · 跳过 "+skipped+" · 失败 "+failed+" · 未执行 "+Math.max(0,selected.size()-stopped-skipped-failed);
             if(active&&lockModeCurrent()&&cycle.current(token))lastResult=result;
             main.post(()->{if(active&&lockModeCurrent()&&cycle.current(token)){update(result);nextGroup();}});
