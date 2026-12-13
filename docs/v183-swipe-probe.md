@@ -33,3 +33,24 @@ The in-app diagnostic is an on-demand snapshot of recent event-buffer entries, n
 - https://android.googlesource.com/platform/frameworks/base/+/0d37ba1428e0bf7a54a0c9c20a48b568dd695634/core/java/android/app/TaskStackListener.java
 - https://android.googlesource.com/platform/frameworks/base/+/64eaba03c5db8b431aef8a88d40593631951fe99/core/java/android/app/ITaskStackListener.aidl
 - https://tornaco.github.io/Thanox-Docs/en/guide/clean_task.html
+
+## RC4B launcher-origin probe
+
+Explicitly enable the S-Tool LSPosed scope for the actual launcher only, e.g. `com.android.launcher` on the reported ColorOS device. The Samsung candidate is `com.sec.android.app.launcher`; verify the installed home package first. Restart the selected launcher by the normal LSPosed/device procedure. Do not enable the System Framework scope. This probe never changes a task or app state.
+
+In Termux:
+
+```sh
+su -c 'logcat -b main -b events -v threadtime -T 1 "S-Tool/Swipe:I" wm_task_removed:V am_remove_task:V "*:S"'
+```
+
+Expected diagnostic markers (examples, not measured):
+- `read-only launcher probe ready source=com.android.launcher`
+- `removeTask accepted source=com.android.launcher taskId=19031`
+- `clearAll request returned source=com.android.launcher`
+
+Correlate task ID and event time with the system event. Home and ordinary application switching are negative cases. A clear-all return is not proof of which tasks were removed. The probe deliberately cannot trigger force-stop. If the launcher uses a different vendor path, no result must be interpreted as unsupported adapter, not proof of absence of swipe behavior.
+
+Reversal: deselect the launcher scope and restart the launcher. No added service, permission, timer or persistent Root process.
+
+AOSP interface: https://android.googlesource.com/platform/frameworks/base/+/android16-release/core/java/android/app/ActivityTaskManager.java
