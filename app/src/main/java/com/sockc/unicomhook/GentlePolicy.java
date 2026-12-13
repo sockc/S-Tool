@@ -10,11 +10,18 @@ final class GentlePolicy {
     static Mode parse(String output){
         if(output==null)return Mode.UNKNOWN;
         String s=output.trim();
-        if(s.equals("No operations.")||s.equals("No operations.\nDefault mode: allow"))return Mode.DEFAULT;
+        if(s.equals("No operations.\nDefault mode: allow"))return Mode.ALLOW;
         // Reject UID overrides, additional operations, warnings and unknown modes.
         Matcher m=Pattern.compile("^RUN_ANY_IN_BACKGROUND: (allow|default|ignore|deny)(?:; [^\\r\\n]{1,1000})?$").matcher(s);
         if(!m.matches())return Mode.UNKNOWN;
         return Mode.valueOf(m.group(1).toUpperCase(java.util.Locale.ROOT));
+    }
+    static boolean noUidOverride(String output){
+        return output!=null&&output.trim().equals("No operations.\nDefault mode: allow");
+    }
+    static String uidQuery(int uid,int user){
+        if(uid<10000||user<0||user>9999||uid/100000!=user)throw new IllegalArgumentException("invalid uid");
+        return "/system/bin/cmd appops get --user "+user+" "+uid+" "+OP;
     }
     static boolean canApply(Mode before){return before==Mode.ALLOW||before==Mode.DEFAULT;}
     static boolean canRestore(Mode original,Mode current){return canApply(original)&&current==Mode.IGNORE;}
