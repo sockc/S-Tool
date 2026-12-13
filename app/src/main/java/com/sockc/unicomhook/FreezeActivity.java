@@ -338,9 +338,10 @@ public final class FreezeActivity extends ToolActivity {
     private void manage(RootFreeze.Target target){
         if(busy||!resumed)return;
         boolean selected=lockStore.selected(target);
-        String[] items=selected?new String[]{"检查 / 手动冻结","取消锁屏冻结","独立锁屏策略","退出前台冻结","冻结记录"}:new String[]{"检查 / 手动冻结","加入锁屏冻结","退出前台冻结","冻结记录"};
+        String[] items=selected?new String[]{"检查 / 手动冻结","取消锁屏冻结","独立锁屏策略","退出前台冻结","冻结记录","乖巧模式（试验）"}:new String[]{"检查 / 手动冻结","加入锁屏冻结","退出前台冻结","冻结记录","乖巧模式（试验）"};
         new AlertDialog.Builder(this).setTitle(target.label)
                 .setItems(items,(d,w)->{
+                    if(w==items.length-1){gentleMenu(target);return;}
                     if(w==0){run(target,false);return;}
                     if(w==2&&selected){configure(target);return;}
                     if(w==(selected?3:2)){configureExit(target);return;}
@@ -354,6 +355,34 @@ public final class FreezeActivity extends ToolActivity {
                                 render();
                             }).show();
                 }).setNegativeButton("取消",null).show();
+    }
+    private void gentleMenu(RootFreeze.Target target){
+        if(busy||!resumed)return;
+        new AlertDialog.Builder(this).setTitle(target.label+" · 乖巧模式（试验）")
+                .setItems(new String[]{"检查原生后台限制","启用 / 手动重新应用","恢复原设置"},(d,w)->{
+                    if(w==0){runGentle(target,0);return;}
+                    new AlertDialog.Builder(this).setTitle(w==1?"启用乖巧后台限制？":"恢复原后台设置？")
+                            .setMessage(w==1?"仅修改此应用的 RUN_ANY_IN_BACKGROUND AppOp。先保存原值，不强行停止、不挂起、不周期重写；可能影响通知、后台同步和下载。厂商可能覆盖此设置。":"仅恢复 S-Tool 保存的原值，不重置其他权限。外部设置发生变化时不强制覆盖。")
+                            .setNegativeButton("取消",null).setPositiveButton("确认",(a,b)->runGentle(target,w)).show();
+                }).setNegativeButton("关闭",null).show();
+    }
+    private void runGentle(RootFreeze.Target target,int action){
+        if(busy||!resumed)return;
+        busy=true;render();
+        WORK.execute(()->{
+            String message;
+            try{
+                android.content.Context c=getApplicationContext();
+                message=action==0?GentleStore.inspect(c,target):action==1?GentleStore.apply(c,target):GentleStore.restore(c,target);
+            }catch(RootCommandRunner.Failure e){message=FreezeRootStatus.describe()+"；如已有原值备份，请检查后恢复";}
+            catch(Exception e){message=e.getMessage()==null?"乖巧模式操作失败":e.getMessage();}
+            final String result=message;
+            runOnUiThread(()->{
+                if(!alive())return;busy=false;render();
+                if(resumed)new AlertDialog.Builder(this).setTitle(target.label+" · 乖巧模式").setMessage(result)
+                        .setPositiveButton("关闭",null).show();
+            });
+        });
     }
     private void configure(RootFreeze.Target target){
         LockFreezePolicy.Rule rule=lockStore.rule(target);if(rule==null)return;
@@ -487,6 +516,7 @@ public final class FreezeActivity extends ToolActivity {
         String rule=ruleLabel(app);
         String detail=rule.isEmpty()?app.pkg:rule.substring(0,rule.length()-3);
         FreezePolicy.State state=observed.get(app.pkg);
+        if(GentleStore.recorded(this,app))detail+=" · 乖巧原值已备份";
         if(state!=null)detail+=" · "+describe(state);
         TextView sub=label(detail,12,ToolUi.MUTED,false);sub.setMaxLines(2);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);copy.addView(sub);
         LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);cp.setMarginStart(dp(10));row.addView(copy,cp);
