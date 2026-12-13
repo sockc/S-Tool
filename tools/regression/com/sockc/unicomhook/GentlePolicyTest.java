@@ -8,8 +8,14 @@ public final class GentlePolicyTest {
         check(GentlePolicy.parse("RUN_ANY_IN_BACKGROUND: ignore; time=+1s ago")==GentlePolicy.Mode.IGNORE);
         check(GentlePolicy.parse("RUN_ANY_IN_BACKGROUND: deny")==GentlePolicy.Mode.DENY);
         check(GentlePolicy.parse("RUN_ANY_IN_BACKGROUND: default")==GentlePolicy.Mode.DEFAULT);
-        check(GentlePolicy.parse("No operations.")==GentlePolicy.Mode.DEFAULT);
-        check(GentlePolicy.parse("No operations.\nDefault mode: allow")==GentlePolicy.Mode.DEFAULT);
+        check(GentlePolicy.parse("No operations.")==GentlePolicy.Mode.UNKNOWN);
+        check(GentlePolicy.parse("No operations.\nDefault mode: allow")==GentlePolicy.Mode.ALLOW);
+        check(GentlePolicy.noUidOverride("No operations.\nDefault mode: allow"));
+        check(!GentlePolicy.noUidOverride("No operations."));
+        check(!GentlePolicy.noUidOverride("RUN_ANY_IN_BACKGROUND: allow"));
+        check(!GentlePolicy.noUidOverride("Uid mode: RUN_ANY_IN_BACKGROUND: ignore"));
+        check(GentlePolicy.uidQuery(10344,0).equals("/system/bin/cmd appops get --user 0 10344 RUN_ANY_IN_BACKGROUND"));
+        try{GentlePolicy.uidQuery(10344,10);throw new AssertionError("cross-user uid");}catch(IllegalArgumentException e){n++;}
         for(String bad:new String[]{null,"","Uid mode: RUN_ANY_IN_BACKGROUND: ignore","Uid mode: RUN_ANY_IN_BACKGROUND: allow\nRUN_ANY_IN_BACKGROUND: ignore","RUN_ANY_IN_BACKGROUND: foreground","RUN_ANY_IN_BACKGROUND: allow\nRUN_IN_BACKGROUND: deny","No operations.\nDefault mode: ignore","unexpected error","RUN_ANY_IN_BACKGROUND: allow; x\nextra"})
             check(GentlePolicy.parse(bad)==GentlePolicy.Mode.UNKNOWN);
         for(GentlePolicy.Mode a:GentlePolicy.Mode.values()){
