@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1801
-        versionName "1.8.1"
+        versionCode 1802
+        versionName "1.8.2"
     }
 
     buildTypes {
@@ -128,6 +128,13 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/UiPalette.java'),
             file('src/main/java/com/sockc/unicomhook/TemplatePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/TemplateBackupPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/FreezePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/LockFreezePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/ExitFreezePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/WakeFreezePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/FreezeSafetyPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/FreezeRootStatus.java'),
+            file('src/main/java/com/sockc/unicomhook/FreezeRunPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -359,3 +366,51 @@ def templateBackupVerify = tasks.register('verifyTemplateBackupPolicy', JavaExec
     mainClass.set('com.sockc.unicomhook.TemplateBackupPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn templateBackupVerify }
+
+// Manual freeze target, state parsing and protected app regression.
+def freezeVerify = tasks.register('verifyFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.FreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeVerify }
+
+// Lock cycle and active-process guard regression.
+def lockFreezeVerify = tasks.register('verifyLockFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.LockFreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn lockFreezeVerify }
+
+// Exit transition and cancellation regression.
+def exitFreezeVerify = tasks.register('verifyExitFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.ExitFreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn exitFreezeVerify }
+
+// One-shot lock recheck policy regression.
+def wakeFreezeVerify = tasks.register('verifyWakeFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.WakeFreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn wakeFreezeVerify }
+
+// Freeze infrastructure and authorization observation regression.
+def freezeSafetyVerify = tasks.register('verifyFreezeSafetyPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.FreezeSafetyPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeSafetyVerify }
+
+// Boot restore opt-in and stop safety.
+def freezeRunVerify = tasks.register('verifyFreezeRunPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.FreezeRunPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeRunVerify }

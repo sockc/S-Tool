@@ -332,6 +332,7 @@ public final class MainActivity extends ToolActivity {
         for(String cap:FeatureRegistry.universalCapabilities())if(!cap.startsWith(FeatureRegistry.UNIVERSAL_TOOLS+"."))
             ToolUi.addEntry(privacy,buildUniversalMenuCard(cap,FeatureRegistry.universalCapabilityTitle(cap),FeatureRegistry.universalCapabilitySummary(cap)));
         ToolUi.addEntry(privacy,linkRow("shield","应用断网","独立 Root 防火墙",()->openNetworkFirewall()));
+        ToolUi.addEntry(privacy,linkRow("apps","应用冻结","彩色图标 · 手动冻结及状态核验",()->startActivity(new Intent(this,FreezeActivity.class))));
         body.addView(privacy,topMargin(dp(6)));
         body.addView(heading("配置模板",null,null),topMargin(dp(16)));
         LinearLayout templates=ToolUi.group(this);
