@@ -5,11 +5,12 @@ import java.util.*;
 /** Exact source and provider pairs observed on the owner's device. No wildcard rules. */
 final class ProviderWakePilotPolicy {
     static final String TARGET="com.facebook.katana";
-    static final String SPOTIFY="com.spotify.music", EDGE="com.microsoft.emmx";
+    static final String SPOTIFY="com.spotify.music", EDGE="com.microsoft.emmx", META="com.facebook.appmanager";
     private ProviderWakePilotPolicy(){}
     static String component(String source){
         if(SPOTIFY.equals(source))return "com.facebook.platform.common.provider.PlatformProviderBase";
         if(EDGE.equals(source))return "com.facebook.katana.provider.AttributionIdProvider";
+        if(META.equals(source))return "com.facebook.fdidlite.FDIDLiteProvider";
         return null;
     }
     static boolean validAuthority(String authority){
