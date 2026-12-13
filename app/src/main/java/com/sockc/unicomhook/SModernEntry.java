@@ -45,6 +45,9 @@ public final class SModernEntry
                         ? processName
                         : packageName;
 
+        ProviderWakePilotHook.install(packageName);
+        SwipeOriginHook.install(packageName,currentProcess);
+
         try {
             dispatcher.handleLoadPackage(
                     new LoadPackageParam(

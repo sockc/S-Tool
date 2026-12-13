@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1802
-        versionName "1.8.2"
+        versionCode 1803
+        versionName "1.8.3"
     }
 
     buildTypes {
@@ -135,6 +135,14 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/FreezeSafetyPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FreezeRootStatus.java'),
             file('src/main/java/com/sockc/unicomhook/FreezeRunPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/QuickFreezePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/SwipeProbePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/ProviderWakePilotPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/SwipeOriginPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/SwipeFreezePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/FreezeModePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/GentlePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/FreezeRuntimeStats.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -414,3 +422,67 @@ def freezeRunVerify = tasks.register('verifyFreezeRunPolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.FreezeRunPolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeRunVerify }
+
+// Immediate freeze uses the same guarded stop engine as automatic policies.
+def quickFreezeVerify = tasks.register('verifyQuickFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.QuickFreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn quickFreezeVerify }
+
+// Read-only recent-task diagnostic contract.
+def swipeProbeVerify = tasks.register('verifySwipeProbePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.SwipeProbePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn swipeProbeVerify }
+
+// Restricted caller-side provider wake pilot.
+def providerWakePilotVerify = tasks.register('verifyProviderWakePilotPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.ProviderWakePilotPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn providerWakePilotVerify }
+
+// Read-only launcher origin verification.
+def swipeOriginVerify = tasks.register('verifySwipeOriginPolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.SwipeOriginPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn swipeOriginVerify }
+
+// Single-card removal proof and guarded freeze contract.
+def swipeFreezeVerify = tasks.register('verifySwipeFreezePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.SwipeFreezePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn swipeFreezeVerify }
+
+// Independent freeze trigger policy.
+def freezeModeVerify = tasks.register('verifyFreezeModePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.FreezeModePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeModeVerify }
+
+// Isolated gentle-mode AppOp contract.
+def gentleVerify = tasks.register('verifyGentlePolicy', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.GentlePolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn gentleVerify }
+
+// Process-local freeze diagnostic counters.
+def freezeRuntimeStatsVerify = tasks.register('verifyFreezeRuntimeStats', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.FreezeRuntimeStatsTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeRuntimeStatsVerify }

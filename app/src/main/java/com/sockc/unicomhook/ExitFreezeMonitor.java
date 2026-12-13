@@ -32,7 +32,9 @@ final class ExitFreezeMonitor {
         final Map<String,ExitFreezePolicy.Tracker> trackers=new HashMap<>();
         final Map<String,Long> lastStop=new HashMap<>();
         long wall,elapsed;
-        Session(Map<String,LockFreezePolicy.Rule> rules){
+        final long modeRevision;
+        Session(Map<String,LockFreezePolicy.Rule> rules,long modeRevision){
+            this.modeRevision=modeRevision;
             this.rules=rules;wall=System.currentTimeMillis();elapsed=SystemClock.elapsedRealtime();
             for(String pkg:rules.keySet())trackers.put(pkg,new ExitFreezePolicy.Tracker());
         }
@@ -58,14 +60,16 @@ final class ExitFreezeMonitor {
     void refresh(){
         pause();
         if(!enabled||!runStore.requested())return;
+        if(!runStore.mode(FreezeModePolicy.EXIT)){status="已关闭退出前台检测";return;}
         if(!permitted(context)){status="使用情况访问未授权";return;}
         Map<String,LockFreezePolicy.Rule> rules=store.rules();
         if(rules.isEmpty()||rules.size()>LockFreezePolicy.MAX_APPS){status="未选择退出冻结应用";return;}
         if(!unlocked())return;
-        Session next=new Session(rules);session=next;schedule(next,0);
+        Session next=new Session(rules,runStore.modeRevision());session=next;schedule(next,0);
     }
+    private boolean modeCurrent(Session s){return runStore.mode(FreezeModePolicy.EXIT)&&runStore.modeRevision()==s.modeRevision;}
     private void schedule(Session s,long delay){
-        if(session!=s)return;
+        if(session!=s||!modeCurrent(s))return;
         pending=()->{
             pending=null;
             if(session!=s)return;
@@ -92,7 +96,7 @@ final class ExitFreezeMonitor {
     }
     private void tick(Session s)throws Exception{
         if(session!=s)return;
-        if(!runStore.requested()){main.post(()->{if(session==s)pause();});return;}
+        if(!runStore.requested()||!modeCurrent(s)){main.post(()->{if(session==s)pause();});return;}
         if(!FreezeRunStore.notifications(context)){main.post(()->{if(session==s){pause();status="通知已关闭，暂停退出冻结";}});return;}
         if(!permitted(context)){main.post(()->{if(session==s){pause();status="使用情况访问已撤销";}});return;}
         if(!store.rules().equals(s.rules)){main.post(()->{if(session==s)refresh();});return;}
@@ -102,6 +106,7 @@ final class ExitFreezeMonitor {
             reset(s,"观察间隔或系统时间变化，重新确认");return;
         }
         if(usage==null){reset(s,"系统事件不可用");return;}
+        FreezeRuntimeStats.hit(FreezeRuntimeStats.Event.EXIT_POLL);
         UsageEvents events=query(s.wall,now,s.rules.keySet().toArray(new String[0]),false);
         if(events==null){reset(s,"系统事件不可用");return;}
         UsageEvents.Event event=new UsageEvents.Event();int count=0;
@@ -130,7 +135,7 @@ final class ExitFreezeMonitor {
             if(target==null||!store.matches(target,rule))continue;
             try{
                 FreezePolicy.State result=RootFreeze.stopWhenAllowed(context,target,false,()->session==s
-                        &&runStore.requested()&&unlocked()&&quiet()&&FreezeRunStore.notifications(context)&&permitted(context)&&store.matches(target,rule)
+                        &&modeCurrent(s)&&runStore.requested()&&unlocked()&&quiet()&&FreezeRunStore.notifications(context)&&permitted(context)&&store.matches(target,rule)
                         &&entry.getValue().current(token)&&noNewResume(pkg,stoppedAt));
                 if(result==FreezePolicy.State.STOPPED)status="退出冻结已核验："+target.label;
             }catch(RootCommandRunner.Failure e){status="Root 命令失败，停止自动冻结";rootFailure.run();return;}
