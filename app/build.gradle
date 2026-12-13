@@ -142,6 +142,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/SwipeFreezePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FreezeModePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/GentlePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/FreezeRuntimeStats.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -477,3 +478,11 @@ def gentleVerify = tasks.register('verifyGentlePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.GentlePolicyTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn gentleVerify }
+
+// Process-local freeze diagnostic counters.
+def freezeRuntimeStatsVerify = tasks.register('verifyFreezeRuntimeStats', JavaExec) {
+    dependsOn stabilityCompile
+    classpath = files(stabilityCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.FreezeRuntimeStatsTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn freezeRuntimeStatsVerify }
