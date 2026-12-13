@@ -12,6 +12,10 @@ final class SwipeOriginHook {
     static final String TAG="S-Tool/Swipe";
     private static final AtomicBoolean installed=new AtomicBoolean();
     private SwipeOriginHook(){}
+    // This optional LSPosed adapter observes existing launcher calls, never invokes
+    // the private task-removal APIs. Reflection is capability detection in the
+    // explicitly selected launcher process; inaccessible or changed APIs fail open.
+    @android.annotation.SuppressLint("BlockedPrivateApi")
     static void install(String pkg,String process){
         if(!SwipeOriginPolicy.candidate(pkg,process,Build.VERSION.SDK_INT)||!installed.compareAndSet(false,true))return;
         XC_MethodHook.Unhook first=null;
