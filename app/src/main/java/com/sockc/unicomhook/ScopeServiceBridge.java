@@ -94,6 +94,11 @@ final class ScopeServiceBridge {
         }
     }
 
+    static android.content.SharedPreferences systemUiPreferences() {
+        XposedService current = service;
+        return current == null ? null : current.getRemotePreferences("system_ui");
+    }
+
     static boolean isConnected() {
         return service != null;
     }

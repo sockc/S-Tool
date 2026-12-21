@@ -45,6 +45,26 @@ public final class SModernEntry
                         ? processName
                         : packageName;
 
+        if ("com.android.systemui".equals(packageName)) {
+            if (packageName.equals(currentProcess)) {
+                try {
+                    android.content.SharedPreferences prefs=getRemotePreferences("system_ui");
+                    boolean carrier=prefs.getBoolean("oplus_carrier",false);
+                    boolean lunar=prefs.getBoolean("oplus_lunar",false);
+                    if (carrier || lunar) CarrierHook.install(param.getClassLoader(),carrier,lunar);
+                    if (prefs.getBoolean("oplus_signal_stack",false)) SignalStackHook.install(param.getClassLoader());
+                    if (prefs.getBoolean("oplus_home_clock",false)) HomeClockHook.install(param.getClassLoader());
+                    if (prefs.getBoolean("oplus_notification_media",false)) NotificationMediaHook.install(param.getClassLoader());
+                    BatteryStyleHook.install(param.getClassLoader(),prefs.getInt("oplus_battery_style",0),
+                            prefs.getBoolean("oplus_battery_percent",true),prefs.getBoolean("oplus_battery_colors",true),
+                            prefs.getInt("oplus_battery_size",100));
+                } catch (Throwable error) {
+                    XposedBridge.log("S-Tool/Carrier: unavailable " + error.getClass().getSimpleName());
+                }
+            }
+            return;
+        }
+
         ProviderWakePilotHook.install(packageName);
         SwipeOriginHook.install(packageName,currentProcess);
 

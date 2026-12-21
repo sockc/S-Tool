@@ -303,6 +303,69 @@ public final class MainActivity extends ToolActivity {
         body.requestFocus();return appsScroll;
     }
     private View buildStatsPage(){ScrollView s=pageScroll();LinearLayout b=pageBody(s);b.addView(text("统计与运行状态",26,COLOR_TEXT,Typeface.BOLD));b.addView(text("仅统计已记录的本地事件，不代表全部广告或提示。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));statsDirectory=vertical();b.addView(statsDirectory,topMargin(dp(12)));b.addView(buildStatusCard(),topMargin(dp(13)));return s;}
+    private void showCarrierSettings() {
+        try {
+            android.content.SharedPreferences remote = ScopeServiceBridge.systemUiPreferences();
+            if (remote == null) {
+                Toast.makeText(this,"请先在 LSPosed 启用 S Tool，连接后重试",Toast.LENGTH_LONG).show();
+                return;
+            }
+            String pkg="com.android.systemui";
+            Switch toggle=new Switch(this);
+            toggle.setText("显示运营商名称");
+            toggle.setPadding(dp(24),dp(12),dp(24),dp(12));
+            toggle.setChecked(remote.getBoolean("oplus_carrier",false));
+            Switch lunar=new Switch(this);
+            lunar.setText("显示农历（分离式）");
+            lunar.setPadding(dp(24),dp(8),dp(24),dp(12));
+            lunar.setChecked(remote.getBoolean("oplus_lunar",false));
+            LinearLayout options=new LinearLayout(this);
+            options.setOrientation(LinearLayout.VERTICAL);
+            options.addView(toggle);
+            options.addView(lunar);
+            Switch stack=new Switch(this);
+            stack.setText("双卡堆叠信号（状态栏）");
+            stack.setPadding(dp(24),dp(8),dp(24),dp(12));
+            stack.setChecked(remote.getBoolean("oplus_signal_stack",false));
+            options.addView(stack);
+            Switch clock=new Switch(this);
+            clock.setText("双行时钟（状态栏）");
+            clock.setPadding(dp(24),dp(8),dp(24),dp(12));
+            clock.setChecked(remote.getBoolean("oplus_home_clock",false));
+            options.addView(clock);
+            Switch media=new Switch(this);
+            media.setText("恢复通知中心媒体卡片（测试）");
+            media.setPadding(dp(24),dp(8),dp(24),dp(12));
+            media.setChecked(remote.getBoolean("oplus_notification_media",false));
+            options.addView(media);
+            new AlertDialog.Builder(this).setTitle("一加控制中心")
+                    .setMessage("分离式采用紧凑三行布局，农历可独立显示在日期同行。双卡堆叠时隐藏 R 及其占位；双行时钟显示时间和星期日期。仅影响桌面状态栏，请停用其他重复插件功能。经典式保留时间，空间足够时补充名称。媒体卡片恢复仅作用于解锁后的通知中心。\n\n仅适配一加 OxygenOS 16。修改后请重启系统界面或手机。"
+                            + (ScopeServiceBridge.isInScope(pkg)?"":"\n请在 LSPosed 勾选「系统界面」。"))
+                    .setView(options).setNegativeButton("取消",null)
+                    .setPositiveButton("保存",(d,w)->{
+                        boolean enabled=toggle.isChecked();
+                        try {
+                            if (!remote.edit().putBoolean("oplus_carrier",enabled).putBoolean("oplus_lunar",lunar.isChecked()).putBoolean("oplus_signal_stack",stack.isChecked()).putBoolean("oplus_home_clock",clock.isChecked()).putBoolean("oplus_notification_media",media.isChecked()).commit()) {
+                                Toast.makeText(this,"保存失败，请检查 LSPosed 连接",Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            if ((enabled || lunar.isChecked() || stack.isChecked() || clock.isChecked() || media.isChecked()) && !ScopeServiceBridge.isInScope(pkg)) {
+                                ScopeServiceBridge.requestScope(pkg,(p,state,msg)->{
+                                    if (state==ScopeServiceBridge.RequestState.REQUESTING) return;
+                                    runOnUiThread(()->Toast.makeText(this,
+                                            state==ScopeServiceBridge.RequestState.APPROVED?"已授权，请重启系统界面":
+                                            "请在 LSPosed 手动勾选系统界面后重启",Toast.LENGTH_LONG).show());
+                                });
+                            } else Toast.makeText(this,"已保存，请重启系统界面",Toast.LENGTH_LONG).show();
+                        } catch (RuntimeException e) {
+                            Toast.makeText(this,"请检查 LSPosed 连接和系统界面作用域",Toast.LENGTH_LONG).show();
+                        }
+                    }).show();
+        } catch (RuntimeException e) {
+            Toast.makeText(this,"当前框架无法读取远程配置",Toast.LENGTH_LONG).show();
+        }
+    }
+
     private View buildSettingsPage(){
         ScrollView s=pageScroll();LinearLayout body=pageBody(s);
         body.addView(text("设置",26,COLOR_TEXT,Typeface.BOLD));
@@ -315,6 +378,8 @@ public final class MainActivity extends ToolActivity {
                 }).setNegativeButton("取消",null).show()));
         updateEntry=ToolUi.entry(this,"update","检查更新","当前版本 "+getVersion(getPackageName()),()->checkForUpdate());
         ToolUi.addEntry(appearance,updateEntry.root);
+        ToolUi.addEntry(appearance,linkRow("settings","一加控制中心","运营商 · 双卡 · 双行时钟 · 媒体",this::showCarrierSettings));
+        ToolUi.addEntry(appearance,linkRow("settings","电池图标","样式 · 内部电量 · 大小",()->BatterySettings.show(this)));
         body.addView(appearance,topMargin(dp(12)));
         body.addView(heading("通用保护与功能",null,null),topMargin(dp(16)));
         LinearLayout tools=ToolUi.group(this);
