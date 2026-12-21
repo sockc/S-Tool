@@ -45,6 +45,18 @@ public final class SModernEntry
                         ? processName
                         : packageName;
 
+        if ("com.android.systemui".equals(packageName)) {
+            if (packageName.equals(currentProcess)) {
+                try {
+                    if (getRemotePreferences("system_ui").getBoolean("oplus_carrier", false))
+                        CarrierHook.install(param.getClassLoader());
+                } catch (Throwable error) {
+                    XposedBridge.log("S-Tool/Carrier: unavailable " + error.getClass().getSimpleName());
+                }
+            }
+            return;
+        }
+
         ProviderWakePilotHook.install(packageName);
         SwipeOriginHook.install(packageName,currentProcess);
 

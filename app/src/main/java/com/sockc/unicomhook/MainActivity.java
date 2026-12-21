@@ -303,6 +303,46 @@ public final class MainActivity extends ToolActivity {
         body.requestFocus();return appsScroll;
     }
     private View buildStatsPage(){ScrollView s=pageScroll();LinearLayout b=pageBody(s);b.addView(text("统计与运行状态",26,COLOR_TEXT,Typeface.BOLD));b.addView(text("仅统计已记录的本地事件，不代表全部广告或提示。",12,COLOR_SUBTEXT,Typeface.NORMAL),topMargin(dp(5)));statsDirectory=vertical();b.addView(statsDirectory,topMargin(dp(12)));b.addView(buildStatusCard(),topMargin(dp(13)));return s;}
+    private void showCarrierSettings() {
+        try {
+            android.content.SharedPreferences remote = ScopeServiceBridge.systemUiPreferences();
+            if (remote == null) {
+                Toast.makeText(this,"请先在 LSPosed 启用 S Tool，连接后重试",Toast.LENGTH_LONG).show();
+                return;
+            }
+            String pkg="com.android.systemui";
+            Switch toggle=new Switch(this);
+            toggle.setText("显示运营商名称");
+            toggle.setPadding(dp(24),dp(12),dp(24),dp(12));
+            toggle.setChecked(remote.getBoolean("oplus_carrier",false));
+            new AlertDialog.Builder(this).setTitle("一加控制中心")
+                    .setMessage("分离式用运营商替换左上角时间。经典式保留时间，空间足够时补充名称。\n\n仅适配一加 OxygenOS 16。修改后请重启系统界面或手机。"
+                            + (ScopeServiceBridge.isInScope(pkg)?"":"\n请在 LSPosed 勾选「系统界面」。"))
+                    .setView(toggle).setNegativeButton("取消",null)
+                    .setPositiveButton("保存",(d,w)->{
+                        boolean enabled=toggle.isChecked();
+                        try {
+                            if (!remote.edit().putBoolean("oplus_carrier",enabled).commit()) {
+                                Toast.makeText(this,"保存失败，请检查 LSPosed 连接",Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            if (enabled && !ScopeServiceBridge.isInScope(pkg)) {
+                                ScopeServiceBridge.requestScope(pkg,(p,state,msg)->{
+                                    if (state==ScopeServiceBridge.RequestState.REQUESTING) return;
+                                    runOnUiThread(()->Toast.makeText(this,
+                                            state==ScopeServiceBridge.RequestState.APPROVED?"已授权，请重启系统界面":
+                                            "请在 LSPosed 手动勾选系统界面后重启",Toast.LENGTH_LONG).show());
+                                });
+                            } else Toast.makeText(this,"已保存，请重启系统界面",Toast.LENGTH_LONG).show();
+                        } catch (RuntimeException e) {
+                            Toast.makeText(this,"请检查 LSPosed 连接和系统界面作用域",Toast.LENGTH_LONG).show();
+                        }
+                    }).show();
+        } catch (RuntimeException e) {
+            Toast.makeText(this,"当前框架无法读取远程配置",Toast.LENGTH_LONG).show();
+        }
+    }
+
     private View buildSettingsPage(){
         ScrollView s=pageScroll();LinearLayout body=pageBody(s);
         body.addView(text("设置",26,COLOR_TEXT,Typeface.BOLD));
@@ -315,6 +355,7 @@ public final class MainActivity extends ToolActivity {
                 }).setNegativeButton("取消",null).show()));
         updateEntry=ToolUi.entry(this,"update","检查更新","当前版本 "+getVersion(getPackageName()),()->checkForUpdate());
         ToolUi.addEntry(appearance,updateEntry.root);
+        ToolUi.addEntry(appearance,linkRow("settings","一加控制中心","运营商名称 · 分离式与经典式",this::showCarrierSettings));
         body.addView(appearance,topMargin(dp(12)));
         body.addView(heading("通用保护与功能",null,null),topMargin(dp(16)));
         LinearLayout tools=ToolUi.group(this);
