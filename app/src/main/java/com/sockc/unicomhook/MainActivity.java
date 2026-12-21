@@ -378,7 +378,8 @@ public final class MainActivity extends ToolActivity {
                 }).setNegativeButton("取消",null).show()));
         updateEntry=ToolUi.entry(this,"update","检查更新","当前版本 "+getVersion(getPackageName()),()->checkForUpdate());
         ToolUi.addEntry(appearance,updateEntry.root);
-        ToolUi.addEntry(appearance,linkRow("settings","一加控制中心","运营商 · 双卡 · 双行时钟",this::showCarrierSettings));
+        ToolUi.addEntry(appearance,linkRow("settings","一加控制中心","运营商 · 双卡 · 双行时钟 · 媒体",this::showCarrierSettings));
+        ToolUi.addEntry(appearance,linkRow("settings","电池图标","样式 · 内部电量 · 大小",()->BatterySettings.show(this)));
         body.addView(appearance,topMargin(dp(12)));
         body.addView(heading("通用保护与功能",null,null),topMargin(dp(16)));
         LinearLayout tools=ToolUi.group(this);
