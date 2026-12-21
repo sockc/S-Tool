@@ -48,8 +48,10 @@ public final class SModernEntry
         if ("com.android.systemui".equals(packageName)) {
             if (packageName.equals(currentProcess)) {
                 try {
-                    if (getRemotePreferences("system_ui").getBoolean("oplus_carrier", false))
-                        CarrierHook.install(param.getClassLoader());
+                    android.content.SharedPreferences prefs=getRemotePreferences("system_ui");
+                    boolean carrier=prefs.getBoolean("oplus_carrier",false);
+                    boolean lunar=prefs.getBoolean("oplus_lunar",false);
+                    if (carrier || lunar) CarrierHook.install(param.getClassLoader(),carrier,lunar);
                 } catch (Throwable error) {
                     XposedBridge.log("S-Tool/Carrier: unavailable " + error.getClass().getSimpleName());
                 }

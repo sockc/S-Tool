@@ -315,18 +315,26 @@ public final class MainActivity extends ToolActivity {
             toggle.setText("显示运营商名称");
             toggle.setPadding(dp(24),dp(12),dp(24),dp(12));
             toggle.setChecked(remote.getBoolean("oplus_carrier",false));
+            Switch lunar=new Switch(this);
+            lunar.setText("显示农历（分离式）");
+            lunar.setPadding(dp(24),dp(8),dp(24),dp(12));
+            lunar.setChecked(remote.getBoolean("oplus_lunar",false));
+            LinearLayout options=new LinearLayout(this);
+            options.setOrientation(LinearLayout.VERTICAL);
+            options.addView(toggle);
+            options.addView(lunar);
             new AlertDialog.Builder(this).setTitle("一加控制中心")
-                    .setMessage("分离式左侧从上到下依次显示运营商、时间和日期。经典式保留时间，空间足够时补充名称。\n\n仅适配一加 OxygenOS 16。修改后请重启系统界面或手机。"
+                    .setMessage("分离式采用紧凑三行布局，农历可独立显示在日期同行。经典式保留时间，空间足够时补充名称。\n\n仅适配一加 OxygenOS 16。修改后请重启系统界面或手机。"
                             + (ScopeServiceBridge.isInScope(pkg)?"":"\n请在 LSPosed 勾选「系统界面」。"))
-                    .setView(toggle).setNegativeButton("取消",null)
+                    .setView(options).setNegativeButton("取消",null)
                     .setPositiveButton("保存",(d,w)->{
                         boolean enabled=toggle.isChecked();
                         try {
-                            if (!remote.edit().putBoolean("oplus_carrier",enabled).commit()) {
+                            if (!remote.edit().putBoolean("oplus_carrier",enabled).putBoolean("oplus_lunar",lunar.isChecked()).commit()) {
                                 Toast.makeText(this,"保存失败，请检查 LSPosed 连接",Toast.LENGTH_LONG).show();
                                 return;
                             }
-                            if (enabled && !ScopeServiceBridge.isInScope(pkg)) {
+                            if ((enabled || lunar.isChecked()) && !ScopeServiceBridge.isInScope(pkg)) {
                                 ScopeServiceBridge.requestScope(pkg,(p,state,msg)->{
                                     if (state==ScopeServiceBridge.RequestState.REQUESTING) return;
                                     runOnUiThread(()->Toast.makeText(this,

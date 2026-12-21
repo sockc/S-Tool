@@ -21,8 +21,9 @@ final class CarrierHook {
     private static final String QS = "com.oplus.systemui.qs.";
     private static final String TAG = "S-Tool/Carrier: ";
 
-    static void install(ClassLoader loader) {
-        try {
+    static void install(ClassLoader loader, boolean showCarrier, boolean showLunar) {
+        if (!showCarrier && !showLunar) return;
+        if (showCarrier) try {
             Class<?> text = loader.loadClass(QS + "widget.OplusQSCarrierText");
             Method usage = text.getDeclaredMethod("isSimEnabledShowDataUsage");
             if (!TextView.class.isAssignableFrom(text) || usage.getReturnType()!=boolean.class) return;
@@ -43,16 +44,19 @@ final class CarrierHook {
             // Reapply after vendor feature reloads and before the header chooses clock vs SPN.
             XC_MethodHook init = new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    try { spn.setBoolean(null, true); } catch (Throwable e) { log("split", e); }
+                    try { if (showCarrier) spn.setBoolean(null, true); } catch (Throwable e) { log("split", e); }
                 }
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     if (p.hasThrowable()) return;
-                    try { addSplitClock(entrance,p.thisObject); }
+                    try {
+                        if (showCarrier) addSplitClock(entrance,p.thisObject);
+                        if (showLunar) addLunarDate(entrance,p.thisObject);
+                    }
                     catch (Throwable e) { log("stacked clock",e); }
                 }
             };
             XposedBridge.hookMethod(entrance.getDeclaredMethod("onInit"), init);
-            XposedBridge.hookMethod(options.getDeclaredMethod("loadAppFeature", android.content.Context.class),
+            if (showCarrier) XposedBridge.hookMethod(options.getDeclaredMethod("loadAppFeature", android.content.Context.class),
                     new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam p) {
                             if (!p.hasThrowable()) try { spn.setBoolean(null,true); }
@@ -62,7 +66,7 @@ final class CarrierHook {
             XposedBridge.log(TAG + "split installed");
         } catch (Throwable error) { log("split", error); }
 
-        try {
+        if (showCarrier) try {
             Class<?> footer = loader.loadClass(QS + "OplusQSFooterImpl");
             Field clock = field(footer,"mClockView"), carrier = field(footer,"mOplusQSCarrier");
             Field power = field(footer,"mIsInSuperPowerSaveMode"), restricted = field(footer,"mIsInWellBeingAssistantMode");
@@ -98,6 +102,8 @@ final class CarrierHook {
         TextView clock=(TextView)create.invoke(factory);
         if (clock==null || clock.getParent()!=null) return;
         int gap=Math.max(1,Math.round(box.getResources().getDisplayMetrics().density));
+        View entrance=(View)field(type,"view").get(component);
+        TextView operator=(TextView)carrier;
         clock.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         clock.setIncludeFontPadding(false);
         clock.setTextColor(date.getCurrentTextColor());
@@ -111,6 +117,8 @@ final class CarrierHook {
         box.setMinimumHeight(Math.max(originalMin,clock.getLineHeight()+gap+date.getLineHeight()
                 +box.getPaddingTop()+box.getPaddingBottom()));
 
+        box.setClipChildren(false);
+        box.setClipToPadding(false);
         View.OnLayoutChangeListener fit=(v,l,t,r,b,ol,ot,or,ob)->{
             int h=clock.getHeight()+date.getHeight();
             if (clock.getHeight()==0 || date.getHeight()==0 || box.getHeight()==0) return;
@@ -119,13 +127,50 @@ final class CarrierHook {
             if (box.getMinimumHeight()!=min) box.setMinimumHeight(min);
             // The OEM may constrain this row to the height of the action buttons.
             float scale=stackScale(box.getHeight()-padding,h,gap);
-            scaleLine(clock,scale,false);
+            float timeScale=Math.max(scale,Math.min(Math.min(1.15f,box.getWidth()/(float)Math.max(1,clock.getWidth())),
+                    (box.getHeight()-padding-gap-date.getHeight()*scale)/clock.getHeight()));
+            scaleLine(clock,timeScale,false);
             scaleLine(date,scale,true);
         };
         box.addOnLayoutChangeListener(fit);
         clock.addOnLayoutChangeListener(fit);
         date.addOnLayoutChangeListener(fit);
+        final int[] pos=new int[2], top=new int[2];
+        final int[] savedMargins={Integer.MIN_VALUE,Integer.MIN_VALUE};
         ViewTreeObserver.OnPreDrawListener tint=()->{
+            if (entrance.getResources().getConfiguration().orientation==Configuration.ORIENTATION_PORTRAIT
+                    && entrance.getLayoutParams() instanceof ViewGroup.MarginLayoutParams
+                    && entrance.getTranslationY()==0 && box.getTranslationY()==0
+                    && operator.isShown() && clock.getHeight()>0 && date.getHeight()>0) {
+                ViewGroup.MarginLayoutParams lp=(ViewGroup.MarginLayoutParams)entrance.getLayoutParams();
+                int bottom=Math.round(6*entrance.getResources().getDisplayMetrics().density);
+                if (lp.topMargin>0 || lp.bottomMargin>bottom) {
+                    if (savedMargins[0]==Integer.MIN_VALUE) {
+                        savedMargins[0]=lp.topMargin; savedMargins[1]=lp.bottomMargin;
+                    }
+                    lp.topMargin=0;
+                    lp.bottomMargin=Math.min(lp.bottomMargin,bottom);
+                    entrance.setLayoutParams(lp);
+                }
+                operator.getLocationOnScreen(top);
+                clock.getLocationOnScreen(pos);
+                int minGap=gap*3;
+                int free=Math.round(pos[1]-clock.getTranslationY())-(top[1]+operator.getHeight())-minGap;
+                int shift=Math.min(Math.max(0,free),gap*10);
+                if (clock.getTranslationY()!=-shift) clock.setTranslationY(-shift);
+                if (date.getTranslationY()!=-shift) date.setTranslationY(-shift);
+            } else {
+                if (entrance.getResources().getConfiguration().orientation!=Configuration.ORIENTATION_PORTRAIT
+                        && savedMargins[0]!=Integer.MIN_VALUE
+                        && entrance.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams lp=(ViewGroup.MarginLayoutParams)entrance.getLayoutParams();
+                    lp.topMargin=savedMargins[0];lp.bottomMargin=savedMargins[1];
+                    savedMargins[0]=Integer.MIN_VALUE;
+                    entrance.setLayoutParams(lp);
+                }
+                if (clock.getTranslationY()!=0) clock.setTranslationY(0);
+                if (date.getTranslationY()!=0) date.setTranslationY(0);
+            }
             if (clock.getCurrentTextColor()!=date.getCurrentTextColor())
                 clock.setTextColor(date.getCurrentTextColor());
             return true;
@@ -140,6 +185,16 @@ final class CarrierHook {
         });
         if (clock.isAttachedToWindow()) clock.getViewTreeObserver().addOnPreDrawListener(tint);
         XposedBridge.log(TAG+"native clock above date");
+    }
+
+    private static void addLunarDate(Class<?> type,Object component) throws Exception {
+        TextView date=(TextView)field(type,"dateView").get(component);
+        View entrance=(View)field(type,"view").get(component);
+        View edit=(View)field(type,"editBtn").get(component);
+        View settings=(View)field(type,"settingsButton").get(component);
+        View more=(View)field(type,"moreBtn").get(component);
+        if (date==null || entrance==null) return;
+        new LunarDateLabel(date,entrance,new View[]{edit,settings,more}).attach();
     }
 
     static float stackScale(int available,int content,int gap) {
