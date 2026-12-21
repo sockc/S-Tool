@@ -160,7 +160,7 @@ final class SignalStackHook {
         final WeakHashMap<View,Integer> hiddenRoaming=new WeakHashMap<>();
         Drawable nativeDrawable;
         StackDrawable stack;
-        boolean hidden, attached;
+        boolean hidden, attached, collapsed;
         Binding(ViewGroup r,ImageView i,int s){root=new WeakReference<>(r);image=new WeakReference<>(i);subId=s;}
         @Override public void onViewAttachedToWindow(View v){
             attached=true;
@@ -186,7 +186,7 @@ final class SignalStackHook {
                     View child=parent.getChildAt(i);
                     if(child instanceof ViewGroup){
                         Binding b=ROOTS.get(child);
-                        if(b!=null&&b.attached&&child.isAttachedToWindow()&&child.getVisibility()==View.VISIBLE)group.add(b);
+                        if(b!=null&&b.attached&&child.isAttachedToWindow()&&(child.getVisibility()==View.VISIBLE||(b.collapsed&&child.getVisibility()==View.GONE)))group.add(b);
                     }
                 }
                 if(group.size()!=2||!group.contains(this)){restore();for(Binding b:group)b.restore();return;}
@@ -203,10 +203,11 @@ final class SignalStackHook {
                         (si.getVisibility()!=View.VISIBLE&&!second.hidden)){
                     a.restore();b.restore();return;
                 }
-                main.show();second.unstack();
+                main.expand();main.show();second.unstack();
                 if(!main.draw(ms,ss)){a.restore();b.restore();return;}
                 if(si.getVisibility()==View.VISIBLE){second.hidden=true;si.setVisibility(View.GONE);}
                 main.hideRoam();second.hideRoam();
+                second.compactSlot();
             }catch(Throwable e){for(Binding b:group)b.restore();restore();}
         }
         boolean draw(Signal main,Signal second){
@@ -261,7 +262,32 @@ final class SignalStackHook {
             }
             hiddenRoaming.clear();
         }
-        void restore(){show();unstack();restoreRoam();}
+        // A hidden signal still leaves the outer status icon slot measured.
+        // Keep the binding alive and reclaim the slot only when no other badge is active.
+        boolean hasBadge(ViewGroup group){
+            for(int n=0;n<group.getChildCount();n++){
+                View v=group.getChildAt(n);
+                if(v.getVisibility()!=View.VISIBLE||v.getAlpha()==0f)continue;
+                if(v instanceof ImageView&&((ImageView)v).getDrawable()!=null)return true;
+                if(v instanceof android.widget.TextView&&((android.widget.TextView)v).length()>0)return true;
+                if(v instanceof ViewGroup&&hasBadge((ViewGroup)v))return true;
+            }
+            return false;
+        }
+        void compactSlot(){
+            ViewGroup r=root.get();
+            if(r==null)return;
+            int id=r.getResources().getIdentifier("mobile_group","id","com.android.systemui");
+            View group=id==0?null:r.findViewById(id);
+            if(!(group instanceof ViewGroup)||hasBadge((ViewGroup)group)){expand();return;}
+            if(r.getVisibility()==View.VISIBLE){collapsed=true;r.setVisibility(View.GONE);}
+        }
+        void expand(){
+            ViewGroup r=root.get();
+            if(collapsed&&r!=null&&r.getVisibility()==View.GONE)r.setVisibility(View.VISIBLE);
+            collapsed=false;
+        }
+        void restore(){expand();show();unstack();restoreRoam();}
     }
 
     private static final class StackDrawable extends Drawable{

@@ -1,11 +1,10 @@
 package com.sockc.unicomhook;
 
-import android.text.SpannableString;
-import android.text.Spanned;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import java.util.WeakHashMap;
 import android.text.format.DateFormat;
-import android.text.style.RelativeSizeSpan;
-import android.util.TypedValue;
-import android.view.Gravity;
 import android.widget.TextView;
 import com.sockc.unicomhook.compat.XC_MethodHook;
 import com.sockc.unicomhook.compat.XposedBridge;
@@ -21,26 +20,25 @@ final class HomeClockHook {
         if(installed)return;
         try{
             Class<?> cls=loader.loadClass(CLOCK);
-            Class<?> base=loader.loadClass("com.android.systemui.statusbar.policy.Clock");
-            Method measure=cls.getDeclaredMethod("onMeasure",int.class,int.class);
-            Method update=base.getDeclaredMethod("updateClock");
-            Method attach=cls.getDeclaredMethod("onAttachedToWindow");
-            XC_MethodHook change=new XC_MethodHook(){
-                @Override protected void afterHookedMethod(MethodHookParam p){
-                    if(!p.hasThrowable())apply(p.thisObject);
+            Method draw=cls.getDeclaredMethod("onDraw",Canvas.class);
+            Method offset=cls.getDeclaredMethod("getTransXForCoord");
+            XposedBridge.hookMethod(draw,new XC_MethodHook(){
+                @Override protected void beforeHookedMethod(MethodHookParam p){
+                    if(!(p.thisObject instanceof TextView)||p.thisObject.getClass()!=cls)return;
+                    TextView v=(TextView)p.thisObject;
+                    try{
+                        if(!"stat_clock".equals(v.getTag())&&v.getId()!=0x7f0a0305)return;
+                        if(v.getText().length()==0||v.getWidth()==0||v.getHeight()==0)return;
+                        Layout layout=layouts.get(v);
+                        if(layout==null){layout=new Layout();layouts.put(v,layout);}
+                        if(layout.draw(v,(Canvas)p.args[0],((Number)offset.invoke(v)).floatValue()))
+                            p.setResult(null);
+                    }catch(Throwable e){
+                        if(!reported){reported=true;XposedBridge.log("S-Tool/Clock: native fallback "+e);}
+                    }
                 }
-            };
-            XC_MethodHook.Unhook a=null,b=null;
-            try{
-                a=XposedBridge.hookMethod(update,change);
-                b=XposedBridge.hookMethod(attach,change);
-                XposedBridge.hookMethod(measure,new XC_MethodHook(){
-                    @Override protected void beforeHookedMethod(MethodHookParam p){apply(p.thisObject);}
-                });
-                installed=true;
-            }catch(Throwable e){
-                if(a!=null)a.unhook();if(b!=null)b.unhook();throw e;
-            }
+            });
+            installed=true;
             XposedBridge.log("S-Tool/Clock: compact home clock installed");
         }catch(Throwable e){XposedBridge.log("S-Tool/Clock: unsupported "+e.getClass().getSimpleName());}
     }
@@ -53,29 +51,50 @@ final class HomeClockHook {
                 +"\n"+week[c.get(Calendar.DAY_OF_WEEK)-1]+" "+(c.get(Calendar.MONTH)+1)+"."+c.get(Calendar.DAY_OF_MONTH);
     }
 
-    private static void apply(Object target){
-        if(!(target instanceof TextView)||!CLOCK.equals(target.getClass().getName()))return;
-        try{
-            TextView v=(TextView)target;
-            int id=v.getResources().getIdentifier("stat_clock","id","com.android.systemui");
-            if(id==0||v.getId()!=id)return;
-            if(v.getMaxLines()!=2){v.setSingleLine(false);v.setMaxLines(2);}
-            if(v.getIncludeFontPadding())v.setIncludeFontPadding(false);
-            float px=TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP,12,v.getResources().getDisplayMetrics());
-            if(Math.abs(v.getTextSize()-px)>.1f)v.setTextSize(TypedValue.COMPLEX_UNIT_PX,px);
-            if(v.getLineSpacingExtra()!=0||v.getLineSpacingMultiplier()!=1f)v.setLineSpacing(0,1f);
-            if(v.getGravity()!=(Gravity.START|Gravity.CENTER_VERTICAL))v.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-            if(v.getMinWidth()!=0)v.setMinWidth(0);
-            if(v.getMinimumWidth()!=0)v.setMinimumWidth(0);
-            if(v.getPaddingTop()!=0||v.getPaddingBottom()!=0)
-                v.setPaddingRelative(v.getPaddingStart(),0,v.getPaddingEnd(),0);
-            String next=label(Calendar.getInstance(),DateFormat.is24HourFormat(v.getContext()));
-            CharSequence old=v.getText();
-            if(next.contentEquals(old)&&old instanceof Spanned&&
-                    ((Spanned)old).getSpans(0,old.length(),RelativeSizeSpan.class).length==1)return;
-            SpannableString text=new SpannableString(next);
-            text.setSpan(new RelativeSizeSpan(.70f),next.indexOf('\n')+1,next.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            v.setText(text);
-        }catch(Throwable ignored){}
+    private static boolean reported;
+    private static final WeakHashMap<TextView,Layout> layouts=new WeakHashMap<>();
+    private static final class Layout {
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Rect top=new Rect(),bottom=new Rect();
+        String time,date,source;
+        long minute=Long.MIN_VALUE;
+        boolean draw(TextView v,Canvas canvas,float offset){
+            long now=System.currentTimeMillis()/60000;
+            if(now!=minute||source==null||!source.contentEquals(v.getText())){
+                String value=label(Calendar.getInstance(),DateFormat.is24HourFormat(v.getContext()));
+                int split=value.indexOf('\n');
+                time=value.substring(0,split);date=value.substring(split+1);
+                minute=now;source=v.getText().toString();
+            }
+            float density=v.getResources().getDisplayMetrics().density;
+            float width=v.getWidth()-v.getPaddingLeft()-v.getPaddingRight();
+            float height=Math.min(v.getHeight(),23*density);
+            if(width<18*density||height<12*density)return false;
+            paint.set(v.getPaint());
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setColor(v.getCurrentTextColor());
+            float first=fit(time,13*density,width);
+            float second=fit(date,8.5f*density,width);
+            float gap=Math.max(1,density);
+            bounds(time,first,top);bounds(date,second,bottom);
+            float ratio=Math.min(1f,(height-gap)/Math.max(1,top.height()+bottom.height()));
+            first*=ratio;second*=ratio;
+            bounds(time,first,top);bounds(date,second,bottom);
+            float y=(v.getHeight()-top.height()-bottom.height()-gap)/2f;
+            float x=v.getPaddingLeft()+width/2f+offset;
+            paint.setTextSize(first);
+            canvas.drawText(time,x,y-top.top,paint);
+            paint.setTextSize(second);
+            canvas.drawText(date,x,y+top.height()+gap-bottom.top,paint);
+            return true;
+        }
+        float fit(String value,float size,float width){
+            paint.setTextSize(size);
+            return size*Math.min(1f,width/Math.max(1f,paint.measureText(value)));
+        }
+        void bounds(String value,float size,Rect result){
+            paint.setTextSize(size);
+            paint.getTextBounds(value,0,value.length(),result);
+        }
     }
 }
