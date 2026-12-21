@@ -53,6 +53,7 @@ public final class SModernEntry
                     boolean lunar=prefs.getBoolean("oplus_lunar",false);
                     if (carrier || lunar) CarrierHook.install(param.getClassLoader(),carrier,lunar);
                     if (prefs.getBoolean("oplus_signal_stack",false)) SignalStackHook.install(param.getClassLoader());
+                    if (prefs.getBoolean("oplus_home_clock",false)) HomeClockHook.install(param.getClassLoader());
                 } catch (Throwable error) {
                     XposedBridge.log("S-Tool/Carrier: unavailable " + error.getClass().getSimpleName());
                 }
