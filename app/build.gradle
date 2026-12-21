@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1811
-        versionName "1.8.11"
+        versionCode 1812
+        versionName "1.8.12"
     }
 
     buildTypes {

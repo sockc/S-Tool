@@ -118,6 +118,29 @@ final class SignalStackHook {
                     }
                 });
             }catch(Throwable e){XposedBridge.log("S-Tool/Signal: roaming callback unavailable");}
+            // Both StatusIconContainer.onMeasure and updateStates consult this
+            // interface, even for GONE children. Leave the binding itself intact.
+            try {
+                Method visible=loader.loadClass(ROOT).getMethod("isIconVisible");
+                if(visible.getReturnType()!=boolean.class ||
+                        !visible.getDeclaringClass().getName().equals(
+                        "com.android.systemui.statusbar.pipeline.shared.ui.view.ModernStatusBarView"))
+                    throw new NoSuchMethodException();
+                XposedBridge.hookMethod(visible,new XC_MethodHook(){
+                    @Override protected void afterHookedMethod(MethodHookParam p){
+                        if(p.hasThrowable()||!Boolean.TRUE.equals(p.getResult())||
+                                Looper.myLooper()!=Looper.getMainLooper())return;
+                        Binding b=ROOTS.get(p.thisObject);
+                        if(b!=null&&excludeSlot(b.attached,b.hidden,b.collapsed)){
+                            p.setResult(false);
+                            if(!b.reported){
+                                b.reported=true;
+                                XposedBridge.log("S-Tool/Signal: secondary excluded from icon layout");
+                            }
+                        }
+                    }
+                });
+            }catch(Throwable e){XposedBridge.log("S-Tool/Signal: slot hook unavailable "+e.getClass().getSimpleName());}
             installed=true;
             XposedBridge.log("S-Tool/Signal: home stack installed");
         }catch(Throwable e){
@@ -146,6 +169,10 @@ final class SignalStackHook {
         return selected;
     }
 
+    static boolean excludeSlot(boolean attached,boolean hidden,boolean collapsed){
+        return attached&&hidden&&collapsed;
+    }
+
     static int bars(int level,int count){return Math.max(0,Math.min(4,Math.round(4f*level/Math.max(1,count-1))));}
 
     private static final class Signal{
@@ -160,7 +187,7 @@ final class SignalStackHook {
         final WeakHashMap<View,Integer> hiddenRoaming=new WeakHashMap<>();
         Drawable nativeDrawable;
         StackDrawable stack;
-        boolean hidden, attached, collapsed;
+        boolean hidden, attached, collapsed, reported, badgeReported;
         Binding(ViewGroup r,ImageView i,int s){root=new WeakReference<>(r);image=new WeakReference<>(i);subId=s;}
         @Override public void onViewAttachedToWindow(View v){
             attached=true;
@@ -268,7 +295,19 @@ final class SignalStackHook {
             for(int n=0;n<group.getChildCount();n++){
                 View v=group.getChildAt(n);
                 if(v.getVisibility()!=View.VISIBLE||v.getAlpha()==0f)continue;
-                if(v instanceof ImageView&&((ImageView)v).getDrawable()!=null)return true;
+                if(v instanceof ImageView){
+                    ImageView icon=(ImageView)v;
+                    Drawable d=icon.getDrawable();
+                    if(d!=null&&icon.getImageAlpha()>0&&d.getAlpha()>0&&
+                            d.getOpacity()!=PixelFormat.TRANSPARENT){
+                        if(!badgeReported){
+                            badgeReported=true;
+                            String id=Integer.toHexString(icon.getId());
+                            XposedBridge.log("S-Tool/Signal: retained badge id="+id+" width="+icon.getWidth());
+                        }
+                        return true;
+                    }
+                }
                 if(v instanceof android.widget.TextView&&((android.widget.TextView)v).length()>0)return true;
                 if(v instanceof ViewGroup&&hasBadge((ViewGroup)v))return true;
             }
@@ -280,12 +319,20 @@ final class SignalStackHook {
             int id=r.getResources().getIdentifier("mobile_group","id","com.android.systemui");
             View group=id==0?null:r.findViewById(id);
             if(!(group instanceof ViewGroup)||hasBadge((ViewGroup)group)){expand();return;}
-            if(r.getVisibility()==View.VISIBLE){collapsed=true;r.setVisibility(View.GONE);}
+            if(!collapsed){
+                collapsed=true;
+                r.requestLayout();
+            }
+            if(r.getVisibility()==View.VISIBLE)r.setVisibility(View.GONE);
         }
         void expand(){
             ViewGroup r=root.get();
-            if(collapsed&&r!=null&&r.getVisibility()==View.GONE)r.setVisibility(View.VISIBLE);
+            if(!collapsed)return;
             collapsed=false;
+            if(r!=null){
+                if(r.getVisibility()==View.GONE)r.setVisibility(View.VISIBLE);
+                r.requestLayout();
+            }
         }
         void restore(){expand();show();unstack();restoreRoam();}
     }
