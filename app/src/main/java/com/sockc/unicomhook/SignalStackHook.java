@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
+import android.graphics.Matrix;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
@@ -15,6 +16,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.ImageView;
+import android.widget.Space;
 import com.sockc.unicomhook.compat.XC_MethodHook;
 import com.sockc.unicomhook.compat.XposedBridge;
 import java.lang.ref.WeakReference;
@@ -28,6 +30,7 @@ final class SignalStackHook {
     private static final String BINDER="com.oplus.systemui.statusbar.pipeline.mobile.ui.view.OplusStatusBarMobileViewBinder";
     private static final String ROOT="com.oplus.systemui.statusbar.phone.signal.widget.OplusModernStatusBarMobileView";
     private static final String MODEL="com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconModel";
+    private static final WeakHashMap<ImageView,Integer> ROAM_IDS=new WeakHashMap<>();
     private static final WeakHashMap<ImageView,Signal> MODELS=new WeakHashMap<>();
     private static final WeakHashMap<ViewGroup,Binding> ROOTS=new WeakHashMap<>();
     private static long selectionAt=-10000;
@@ -98,6 +101,23 @@ final class SignalStackHook {
                     }catch(Throwable e){XposedBridge.log("S-Tool/Signal: bind skipped "+e.getClass().getSimpleName());}
                 }
             });
+            // The native R vector occupies a full signal slot (26/28dp) but
+            // paints only its leftmost 7dp. Record the exact native resource.
+            try {
+                Method roam=binder.getDeclaredMethod("bindCustEx$updateMobileRoaming",ImageView.class,Space.class,int.class);
+                XposedBridge.hookMethod(roam,new XC_MethodHook(){
+                    @Override protected void afterHookedMethod(MethodHookParam p){
+                        if(p.hasThrowable()||Looper.myLooper()!=Looper.getMainLooper())return;
+                        try{
+                            ImageView icon=(ImageView)p.args[0];
+                            if(icon==null)return;
+                            ROAM_IDS.put(icon,((Number)p.args[2]).intValue());
+                            Binding b=ROOTS.get(mobileRoot(icon));
+                            if(b!=null)b.refresh();
+                        }catch(Throwable ignored){}
+                    }
+                });
+            }catch(Throwable e){XposedBridge.log("S-Tool/Signal: roaming compact unavailable");}
             installed=true;
             XposedBridge.log("S-Tool/Signal: home stack installed");
         }catch(Throwable e){
@@ -128,6 +148,8 @@ final class SignalStackHook {
 
     static int bars(int level,int count){return Math.max(0,Math.min(4,Math.round(4f*level/Math.max(1,count-1))));}
 
+    static int roamingWidth(int width,int full){return (int)Math.ceil(width*8.0/full);}
+
     private static final class Signal{
         final int bars;final boolean service,changing,error;
         Signal(int l,int n,boolean s,boolean c,boolean e){bars=bars(l,n);service=s;changing=c;error=e;}
@@ -137,6 +159,11 @@ final class SignalStackHook {
         final WeakReference<ViewGroup> root;
         final WeakReference<ImageView> image;
         int subId;
+        ImageView compactRoam;
+        int originalRoamWidth;
+        boolean originalCrop;
+        ImageView.ScaleType originalScale;
+        Matrix originalMatrix;
         Drawable nativeDrawable;
         StackDrawable stack;
         boolean hidden, attached;
@@ -182,9 +209,10 @@ final class SignalStackHook {
                         (si.getVisibility()!=View.VISIBLE&&!second.hidden)){
                     a.restore();b.restore();return;
                 }
-                main.show();second.unstack();
+                main.show();main.restoreRoam();second.unstack();
                 if(!main.draw(ms,ss)){a.restore();b.restore();return;}
                 if(si.getVisibility()==View.VISIBLE){second.hidden=true;si.setVisibility(View.GONE);}
+                second.compactRoam();
             }catch(Throwable e){for(Binding b:group)b.restore();restore();}
         }
         boolean draw(Signal main,Signal second){
@@ -212,7 +240,51 @@ final class SignalStackHook {
             if(i!=null&&stack!=null&&i.getDrawable()==stack)i.setImageDrawable(nativeDrawable);
             stack=null;nativeDrawable=null;
         }
-        void restore(){show();unstack();}
+        void compactRoam(){
+            ViewGroup r=root.get();
+            if(r==null||r.getLayoutDirection()!=View.LAYOUT_DIRECTION_LTR){restoreRoam();return;}
+            int id=r.getResources().getIdentifier("mobile_roaming","id","com.android.systemui");
+            View view=r.findViewById(id);
+            if(!(view instanceof ImageView)||view.getVisibility()!=View.VISIBLE){restoreRoam();return;}
+            ImageView i=(ImageView)view;
+            Integer res=ROAM_IDS.get(i);
+            Drawable d=i.getDrawable();
+            if(res==null||d==null||d.getIntrinsicWidth()<=0||d.getIntrinsicHeight()<=0){restoreRoam();return;}
+            String name;
+            try{name=r.getResources().getResourceEntryName(res);}catch(Throwable e){restoreRoam();return;}
+            int full="stat_signal_roma_lte".equals(name)?26:"stat_signal_soft_roma_lte".equals(name)?28:0;
+            if(full==0){restoreRoam();return;}
+            // Native VectorDrawable height is 16dp, R ends before x=7dp.
+            // Do not resize or redraw the glyph; clip only the transparent tail.
+            int w=d.getIntrinsicWidth(),h=d.getIntrinsicHeight();
+            if(Math.abs(w/(float)h-full/16f)>.15f){restoreRoam();return;}
+            ViewGroup.LayoutParams lp=i.getLayoutParams();
+            if(lp==null){restoreRoam();return;}
+            if(compactRoam!=i){
+                restoreRoam();
+                if(lp.width!=ViewGroup.LayoutParams.WRAP_CONTENT||lp.height!=ViewGroup.LayoutParams.WRAP_CONTENT)return;
+                compactRoam=i;originalRoamWidth=lp.width;originalScale=i.getScaleType();
+                originalMatrix=new Matrix(i.getImageMatrix());originalCrop=i.getCropToPadding();
+            }
+            int width=roamingWidth(w,full)+i.getPaddingLeft()+i.getPaddingRight();
+            if(i.getScaleType()!=ImageView.ScaleType.MATRIX){
+                i.setScaleType(ImageView.ScaleType.MATRIX);i.setImageMatrix(new Matrix());
+            }
+            if(!i.getCropToPadding())i.setCropToPadding(true);
+            if(lp.width!=width){lp.width=width;i.setLayoutParams(lp);}
+        }
+        void restoreRoam(){
+            ImageView i=compactRoam;
+            if(i==null)return;
+            compactRoam=null;
+            ViewGroup.LayoutParams lp=i.getLayoutParams();
+            if(lp!=null&&lp.width!=originalRoamWidth){lp.width=originalRoamWidth;i.setLayoutParams(lp);}
+            i.setScaleType(originalScale);
+            if(originalScale==ImageView.ScaleType.MATRIX)i.setImageMatrix(originalMatrix);
+            i.setCropToPadding(originalCrop);
+            originalMatrix=null;
+        }
+        void restore(){show();unstack();restoreRoam();}
     }
 
     private static final class StackDrawable extends Drawable{
@@ -253,3 +325,4 @@ final class SignalStackHook {
         }
     }
 }
+
