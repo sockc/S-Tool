@@ -9,7 +9,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.sockc.unicomhook.compat.XC_MethodHook;
 import com.sockc.unicomhook.compat.XposedBridge;
@@ -49,7 +48,7 @@ final class CarrierHook {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     if (p.hasThrowable()) return;
                     try { addSplitClock(entrance,p.thisObject); }
-                    catch (Throwable e) { log("center clock",e); }
+                    catch (Throwable e) { log("stacked clock",e); }
                 }
             };
             XposedBridge.hookMethod(entrance.getDeclaredMethod("onInit"), init);
@@ -82,60 +81,53 @@ final class CarrierHook {
         } catch (Throwable error) { log("classic",error); }
     }
 
-    // The SPN branch stores its carrier TextView in clockView. Keep it there so
-    // the vendor's callbacks still own the label, and ask the same factory for time.
+    // Keep the status row untouched. The vendor animates dateContainer together
+    // with the edit/settings buttons. Both text rows should follow that motion.
     private static void addSplitClock(Class<?> type,Object component) throws Exception {
-        Object original=field(type,"clockView").get(component);
-        if (!(original instanceof TextView) ||
-                !original.getClass().getName().equals(QS+"widget.OplusQSCarrierText")) return;
-        TextView carrier=(TextView)original;
-        if (!(carrier.getParent() instanceof LinearLayout)) return;
-        LinearLayout row=(LinearLayout)carrier.getParent();
-        if (row.getChildCount()!=1 || row.getOrientation()!=LinearLayout.HORIZONTAL ||
-                !(row.getParent() instanceof LinearLayout) ||
-                !(row.getLayoutParams() instanceof LinearLayout.LayoutParams)) return;
-        LinearLayout header=(LinearLayout)row.getParent();
-        if (header.getOrientation()!=LinearLayout.HORIZONTAL) return;
+        Object carrier=field(type,"clockView").get(component);
+        if (!(carrier instanceof TextView) ||
+                !carrier.getClass().getName().equals(QS+"widget.OplusQSCarrierText")) return;
+        FrameLayout box=(FrameLayout)field(type,"dateContainer").get(component);
+        TextView date=(TextView)field(type,"dateView").get(component);
+        if (box==null || date==null || date.getParent()!=box || box.getChildCount()!=1 ||
+                !(date.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+
         Object factory=field(type,"quickEntrance").get(component);
         Method create=factory.getClass().getDeclaredMethod("getClockView");
         create.setAccessible(true);
         TextView clock=(TextView)create.invoke(factory);
         if (clock==null || clock.getParent()!=null) return;
-        int gap=Math.max(1,Math.round(4*row.getResources().getDisplayMetrics().density));
-        LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(-2,-2);
-        slot.gravity=Gravity.CENTER_VERTICAL;
-        slot.setMarginStart(gap);
-        slot.setMarginEnd(gap);
-        clock.setTextColor(carrier.getCurrentTextColor());
-        clock.setGravity(Gravity.CENTER);
+        int gap=Math.max(1,Math.round(box.getResources().getDisplayMetrics().density));
+        clock.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        clock.setIncludeFontPadding(false);
+        clock.setTextColor(date.getCurrentTextColor());
         clock.setSelected(true);
-        LinearLayout.LayoutParams band=new LinearLayout.LayoutParams(
-                (LinearLayout.LayoutParams)row.getLayoutParams());
-        // Give status icons their intrinsic width first. Only the carrier scrolls.
-        band.width=0;
-        band.weight=1f;
-        row.addView(clock,slot);
-        row.setLayoutParams(band);
-        carrier.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1f));
-        View.OnLayoutChangeListener align=(v,l,t,r,b,ol,ot,or,ob)->{
-            if (clock.getParent()!=row || row.getParent()!=header || clock.getWidth()==0
-                    || !(clock.getLayoutParams() instanceof LinearLayout.LayoutParams)) return;
-            LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)clock.getLayoutParams();
-            int end=row.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL
-                    ? header.getWidth()-row.getLeft() : row.getRight();
-            int margin=clockEndMargin(header.getWidth(),end-row.getPaddingEnd(),
-                    row.getWidth()-row.getPaddingStart()-row.getPaddingEnd(),clock.getWidth(),gap);
-            if (lp.getMarginEnd()!=margin) {
-                lp.setMarginEnd(margin);
-                clock.setLayoutParams(lp);
-            }
+        FrameLayout.LayoutParams lower=new FrameLayout.LayoutParams(
+                (FrameLayout.LayoutParams)date.getLayoutParams());
+        lower.gravity=Gravity.BOTTOM|Gravity.START;
+        int originalMin=box.getMinimumHeight();
+        box.addView(clock,0,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START));
+        date.setLayoutParams(lower);
+        box.setMinimumHeight(Math.max(originalMin,clock.getLineHeight()+gap+date.getLineHeight()
+                +box.getPaddingTop()+box.getPaddingBottom()));
+
+        View.OnLayoutChangeListener fit=(v,l,t,r,b,ol,ot,or,ob)->{
+            int h=clock.getHeight()+date.getHeight();
+            if (clock.getHeight()==0 || date.getHeight()==0 || box.getHeight()==0) return;
+            int padding=box.getPaddingTop()+box.getPaddingBottom();
+            int min=Math.max(originalMin,h+gap+padding);
+            if (box.getMinimumHeight()!=min) box.setMinimumHeight(min);
+            // The OEM may constrain this row to the height of the action buttons.
+            float scale=stackScale(box.getHeight()-padding,h,gap);
+            scaleLine(clock,scale,false);
+            scaleLine(date,scale,true);
         };
-        row.addOnLayoutChangeListener(align);
-        clock.addOnLayoutChangeListener(align);
-        // The vendor's updateColor targets only the original carrier view.
+        box.addOnLayoutChangeListener(fit);
+        clock.addOnLayoutChangeListener(fit);
+        date.addOnLayoutChangeListener(fit);
         ViewTreeObserver.OnPreDrawListener tint=()->{
-            if (clock.getCurrentTextColor()!=carrier.getCurrentTextColor())
-                clock.setTextColor(carrier.getCurrentTextColor());
+            if (clock.getCurrentTextColor()!=date.getCurrentTextColor())
+                clock.setTextColor(date.getCurrentTextColor());
             return true;
         };
         clock.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -147,13 +139,19 @@ final class CarrierHook {
             }
         });
         if (clock.isAttachedToWindow()) clock.getViewTreeObserver().addOnPreDrawListener(tint);
-        XposedBridge.log(TAG+"native center clock added");
+        XposedBridge.log(TAG+"native clock above date");
     }
 
-    static int clockEndMargin(int headerWidth,int end,int available,int clockWidth,int gap) {
-        int centered=end-(headerWidth+clockWidth)/2;
-        int limit=Math.max(0,available-clockWidth-gap*2);
-        return Math.min(limit,Math.max(gap,centered));
+    static float stackScale(int available,int content,int gap) {
+        if (content<=0 || available<=gap) return 1f;
+        return Math.min(1f,(available-gap)/(float)content);
+    }
+
+    private static void scaleLine(TextView line,float scale,boolean bottom) {
+        line.setPivotX(line.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL ? line.getWidth() : 0);
+        line.setPivotY(bottom ? line.getHeight() : 0);
+        line.setScaleX(scale);
+        line.setScaleY(scale);
     }
 
     private static Field field(Class<?> type,String name) throws NoSuchFieldException {

@@ -316,7 +316,7 @@ public final class MainActivity extends ToolActivity {
             toggle.setPadding(dp(24),dp(12),dp(24),dp(12));
             toggle.setChecked(remote.getBoolean("oplus_carrier",false));
             new AlertDialog.Builder(this).setTitle("一加控制中心")
-                    .setMessage("分离式左侧显示运营商，中间保留时间。右侧图标较多时，时间会向左避让。经典式保留时间，空间足够时补充名称。\n\n仅适配一加 OxygenOS 16。修改后请重启系统界面或手机。"
+                    .setMessage("分离式左侧从上到下依次显示运营商、时间和日期。经典式保留时间，空间足够时补充名称。\n\n仅适配一加 OxygenOS 16。修改后请重启系统界面或手机。"
                             + (ScopeServiceBridge.isInScope(pkg)?"":"\n请在 LSPosed 勾选「系统界面」。"))
                     .setView(toggle).setNegativeButton("取消",null)
                     .setPositiveButton("保存",(d,w)->{
