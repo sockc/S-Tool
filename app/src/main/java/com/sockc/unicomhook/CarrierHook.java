@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import com.sockc.unicomhook.compat.XC_MethodHook;
 import com.sockc.unicomhook.compat.XposedBridge;
@@ -45,6 +46,11 @@ final class CarrierHook {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     try { spn.setBoolean(null, true); } catch (Throwable e) { log("split", e); }
                 }
+                @Override protected void afterHookedMethod(MethodHookParam p) {
+                    if (p.hasThrowable()) return;
+                    try { addSplitClock(entrance,p.thisObject); }
+                    catch (Throwable e) { log("center clock",e); }
+                }
             };
             XposedBridge.hookMethod(entrance.getDeclaredMethod("onInit"), init);
             XposedBridge.hookMethod(options.getDeclaredMethod("loadAppFeature", android.content.Context.class),
@@ -74,6 +80,80 @@ final class CarrierHook {
             });
             XposedBridge.log(TAG + "classic installed");
         } catch (Throwable error) { log("classic",error); }
+    }
+
+    // The SPN branch stores its carrier TextView in clockView. Keep it there so
+    // the vendor's callbacks still own the label, and ask the same factory for time.
+    private static void addSplitClock(Class<?> type,Object component) throws Exception {
+        Object original=field(type,"clockView").get(component);
+        if (!(original instanceof TextView) ||
+                !original.getClass().getName().equals(QS+"widget.OplusQSCarrierText")) return;
+        TextView carrier=(TextView)original;
+        if (!(carrier.getParent() instanceof LinearLayout)) return;
+        LinearLayout row=(LinearLayout)carrier.getParent();
+        if (row.getChildCount()!=1 || row.getOrientation()!=LinearLayout.HORIZONTAL ||
+                !(row.getParent() instanceof LinearLayout) ||
+                !(row.getLayoutParams() instanceof LinearLayout.LayoutParams)) return;
+        LinearLayout header=(LinearLayout)row.getParent();
+        if (header.getOrientation()!=LinearLayout.HORIZONTAL) return;
+        Object factory=field(type,"quickEntrance").get(component);
+        Method create=factory.getClass().getDeclaredMethod("getClockView");
+        create.setAccessible(true);
+        TextView clock=(TextView)create.invoke(factory);
+        if (clock==null || clock.getParent()!=null) return;
+        int gap=Math.max(1,Math.round(4*row.getResources().getDisplayMetrics().density));
+        LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(-2,-2);
+        slot.gravity=Gravity.CENTER_VERTICAL;
+        slot.setMarginStart(gap);
+        slot.setMarginEnd(gap);
+        clock.setTextColor(carrier.getCurrentTextColor());
+        clock.setGravity(Gravity.CENTER);
+        clock.setSelected(true);
+        LinearLayout.LayoutParams band=new LinearLayout.LayoutParams(
+                (LinearLayout.LayoutParams)row.getLayoutParams());
+        // Give status icons their intrinsic width first. Only the carrier scrolls.
+        band.width=0;
+        band.weight=1f;
+        row.addView(clock,slot);
+        row.setLayoutParams(band);
+        carrier.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1f));
+        View.OnLayoutChangeListener align=(v,l,t,r,b,ol,ot,or,ob)->{
+            if (clock.getParent()!=row || row.getParent()!=header || clock.getWidth()==0
+                    || !(clock.getLayoutParams() instanceof LinearLayout.LayoutParams)) return;
+            LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)clock.getLayoutParams();
+            int end=row.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL
+                    ? header.getWidth()-row.getLeft() : row.getRight();
+            int margin=clockEndMargin(header.getWidth(),end-row.getPaddingEnd(),
+                    row.getWidth()-row.getPaddingStart()-row.getPaddingEnd(),clock.getWidth(),gap);
+            if (lp.getMarginEnd()!=margin) {
+                lp.setMarginEnd(margin);
+                clock.setLayoutParams(lp);
+            }
+        };
+        row.addOnLayoutChangeListener(align);
+        clock.addOnLayoutChangeListener(align);
+        // The vendor's updateColor targets only the original carrier view.
+        ViewTreeObserver.OnPreDrawListener tint=()->{
+            if (clock.getCurrentTextColor()!=carrier.getCurrentTextColor())
+                clock.setTextColor(carrier.getCurrentTextColor());
+            return true;
+        };
+        clock.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {
+                v.getViewTreeObserver().addOnPreDrawListener(tint);
+            }
+            @Override public void onViewDetachedFromWindow(View v) {
+                v.getViewTreeObserver().removeOnPreDrawListener(tint);
+            }
+        });
+        if (clock.isAttachedToWindow()) clock.getViewTreeObserver().addOnPreDrawListener(tint);
+        XposedBridge.log(TAG+"native center clock added");
+    }
+
+    static int clockEndMargin(int headerWidth,int end,int available,int clockWidth,int gap) {
+        int centered=end-(headerWidth+clockWidth)/2;
+        int limit=Math.max(0,available-clockWidth-gap*2);
+        return Math.min(limit,Math.max(gap,centered));
     }
 
     private static Field field(Class<?> type,String name) throws NoSuchFieldException {
