@@ -89,23 +89,35 @@ final class BatterySettings {
         });
     }
     private void open(){
-        content.addView(preview,new LinearLayout.LayoutParams(-1,dp(54)));
+        content.addView(preview,new LinearLayout.LayoutParams(-1,dp(46)));
+        toggle("图标内显示电量",percent,0);
         TextView hint=label("桌面与控制中心 · 选择样式",13);hint.setPadding(0,0,0,dp(6));content.addView(hint);
-        for(int row=0;row<3;row++){
+        int columns=ctx.getResources().getConfiguration().screenWidthDp>=420?4:3;
+        for(int row=0;row<(tiles.length+columns-1)/columns;row++){
             LinearLayout line=new LinearLayout(ctx);line.setOrientation(LinearLayout.HORIZONTAL);
             content.addView(line,new LinearLayout.LayoutParams(-1,-2));
-            for(int col=0;col<3;col++){
-                final int index=row*3+col;
-                LinearLayout t=new LinearLayout(ctx);t.setOrientation(LinearLayout.VERTICAL);t.setGravity(Gravity.CENTER);
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(71),1);
+            for(int col=0;col<columns;col++){
+                final int index=row*columns+col;
+                if(index>=tiles.length){
+                    View spacer=new View(ctx);
+                    LinearLayout.LayoutParams empty=new LinearLayout.LayoutParams(0,1,1);
+                    empty.setMargins(dp(3),0,dp(3),0);line.addView(spacer,empty);continue;
+                }
+                LinearLayout t=new LinearLayout(ctx){
+                    @Override protected void onMeasure(int w,int h){
+                        if(View.MeasureSpec.getMode(w)==View.MeasureSpec.EXACTLY)
+                            h=View.MeasureSpec.makeMeasureSpec(Math.max(dp(58),Math.round(View.MeasureSpec.getSize(w)*.75f)),View.MeasureSpec.EXACTLY);
+                        super.onMeasure(w,h);
+                    }
+                };t.setOrientation(LinearLayout.VERTICAL);t.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
                 lp.setMargins(dp(3),dp(3),dp(3),dp(3));line.addView(t,lp);tiles[index]=t;
-                icons[index]=new Preview(index);t.addView(icons[index],new LinearLayout.LayoutParams(-1,dp(42)));
+                icons[index]=new Preview(index);t.addView(icons[index],new LinearLayout.LayoutParams(-1,0,1));
                 TextView title=label(BatteryIconPainter.NAMES[index],11);title.setGravity(Gravity.CENTER);
                 title.setSingleLine(true);t.addView(title,new LinearLayout.LayoutParams(-1,dp(20)));
                 t.setContentDescription(BatteryIconPainter.NAMES[index]);t.setOnClickListener(v->{style=index;update();});
             }
         }
-        toggle("图标内显示电量",percent,0);
         toggle("充电 / 低电量 / 省电模式颜色",colors,1);
         addSlider("图标大小",80,120,size,true);
         addSlider("模拟电量",0,100,level,false);
@@ -142,12 +154,23 @@ final class BatterySettings {
             super.onDraw(c);int s=preset<0?style:preset;
             if(preset<0){
                 android.graphics.Paint p=new android.graphics.Paint(3);p.setColor(foreground);p.setTypeface(Typeface.DEFAULT_BOLD);
-                p.setTextSize(dp(13));c.drawText("07:37",dp(8),getHeight()/2f-(p.ascent()+p.descent())/2,p);
+                p.setTextSize(dp(13));c.drawText("07:37",dp(8),getHeight()/2f-dp(1),p);
+                p.setTextSize(dp(9));c.drawText("周二 12.22",dp(8),getHeight()/2f+dp(10),p);
                 float h=dp(BatteryStylePolicy.heightDp(size)*1.65f);
                 float w=dp(BatteryStylePolicy.widthDp(s==0?7:s,size,charging)*1.65f);
+                float signalRight=getWidth()-w-dp(10);
+                float barWidth=dp(2.2f), pitch=dp(3.1f), y=getHeight()/2f;
+                for(int n=0;n<4;n++){
+                    float x=signalRight-dp(13)+n*pitch;
+                    p.setColor(foreground);
+                    c.drawRoundRect(x,y-dp(2+n*2),x+barWidth,y,dp(.7f),dp(.7f),p);
+                    p.setAlpha(n<2?255:80);
+                    c.drawRoundRect(x,y+dp(1.5f),x+barWidth,y+dp(4),dp(.7f),dp(.7f),p);
+                }
                 painter.draw(c,getWidth()-w-dp(8),(getHeight()-h)/2,w,h,s,level,foreground,percent&&s!=0,charging,saver,colors);
             }else painter.draw(c,dp(9),dp(7),getWidth()-dp(18),getHeight()-dp(14),
                     s,level,foreground,percent&&s!=0,charging,saver,colors);
         }
     }
 }
+
