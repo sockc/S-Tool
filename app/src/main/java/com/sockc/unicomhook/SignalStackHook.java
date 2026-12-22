@@ -187,6 +187,8 @@ final class SignalStackHook {
         final WeakHashMap<View,Integer> hiddenRoaming=new WeakHashMap<>();
         Drawable nativeDrawable;
         StackDrawable stack;
+        ViewGroup.LayoutParams signalParams;
+        int originalSignalWidth,originalSignalHeight,appliedSignalWidth,appliedSignalHeight;
         boolean hidden, attached, collapsed, reported, badgeReported;
         Binding(ViewGroup r,ImageView i,int s){root=new WeakReference<>(r);image=new WeakReference<>(i);subId=s;}
         @Override public void onViewAttachedToWindow(View v){
@@ -244,13 +246,45 @@ final class SignalStackHook {
             if(d!=stack){
                 if(d==null||d.getIntrinsicWidth()<=0||d.getIntrinsicHeight()<=0)return false;
                 nativeDrawable=d;
-                stack=new StackDrawable(d.getIntrinsicWidth(),d.getIntrinsicHeight());
+                stack=new StackDrawable(SignalGeometryPolicy.compact(d.getIntrinsicWidth()),SignalGeometryPolicy.compact(d.getIntrinsicHeight()));
                 i.setImageDrawable(stack);
                 // ImageView reapplies its own system tint to the new drawable.
             }
             if(stack==null)return false;
+            compactSignal(i);
             stack.update(main,second,i.getImageTintList(),i.getDrawableState());
             return true;
+        }
+        // Shrink the actual icon slot, not only the painted pixels. Native badge
+        // margins and secondary-SIM exclusion stay unchanged.
+        void compactSignal(ImageView i){
+            ViewGroup.LayoutParams lp=i.getLayoutParams();
+            if(lp==null)return;
+            if(signalParams!=lp){
+                signalParams=lp;
+                originalSignalWidth=lp.width;originalSignalHeight=lp.height;
+            }else{
+                if(lp.width!=appliedSignalWidth)originalSignalWidth=lp.width;
+                if(lp.height!=appliedSignalHeight)originalSignalHeight=lp.height;
+            }
+            appliedSignalWidth=SignalGeometryPolicy.compactLayout(originalSignalWidth);
+            appliedSignalHeight=SignalGeometryPolicy.compactLayout(originalSignalHeight);
+            if(lp.width!=appliedSignalWidth||lp.height!=appliedSignalHeight){
+                lp.width=appliedSignalWidth;lp.height=appliedSignalHeight;i.setLayoutParams(lp);
+            }
+        }
+        void restoreSignal(ImageView i){
+            if(signalParams!=null&&i!=null&&i.getLayoutParams()==signalParams){
+                boolean changed=false;
+                if(signalParams.width==appliedSignalWidth&&signalParams.width!=originalSignalWidth){
+                    signalParams.width=originalSignalWidth;changed=true;
+                }
+                if(signalParams.height==appliedSignalHeight&&signalParams.height!=originalSignalHeight){
+                    signalParams.height=originalSignalHeight;changed=true;
+                }
+                if(changed)i.setLayoutParams(signalParams);
+            }
+            signalParams=null;
         }
         void show(){
             ImageView i=image.get();
@@ -260,6 +294,7 @@ final class SignalStackHook {
         void unstack(){
             ImageView i=image.get();
             if(i!=null&&stack!=null&&i.getDrawable()==stack)i.setImageDrawable(nativeDrawable);
+            restoreSignal(i);
             stack=null;nativeDrawable=null;
         }
         void recordNativeRoam(View v){
@@ -360,8 +395,9 @@ final class SignalStackHook {
         @Override public void draw(Canvas canvas){
             Rect r=getBounds(); if(r.isEmpty())return;
             int save=canvas.save();
-            canvas.translate(r.left,r.top);
-            canvas.scale(r.width()/24f,r.height()/20f);
+            float scale=Math.min(r.width()/24f,r.height()/20f);
+            canvas.translate(r.left+(r.width()-24f*scale)/2,r.top+(r.height()-20f*scale)/2);
+            canvas.scale(scale,scale);
             for(int n=0;n<4;n++){
                 float x=n*6f+.8f,h=3.2f+n*3f;
                 shade(mainService&&n<main);
@@ -375,4 +411,5 @@ final class SignalStackHook {
         }
     }
 }
+
 

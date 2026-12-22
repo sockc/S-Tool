@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1814
-        versionName "1.8.14"
+        versionCode 1815
+        versionName "1.8.15"
     }
 
     buildTypes {
@@ -144,6 +144,7 @@ def stabilityCompile = tasks.register('compileStabilityRegression', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/GentlePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/FreezeRuntimeStats.java'),
             file('src/main/java/com/sockc/unicomhook/BatteryStylePolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/SignalGeometryPolicy.java'),
             rootProject.fileTree('tools/regression') { include '**/*.java' }
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('stability-test/classes'))
@@ -495,3 +496,4 @@ def batteryStyleVerify = tasks.register('verifyBatteryStylePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.BatteryStyleTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn batteryStyleVerify }
+
