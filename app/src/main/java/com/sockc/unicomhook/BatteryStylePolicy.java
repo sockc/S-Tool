@@ -18,6 +18,24 @@ final class BatteryStylePolicy {
         if(saver)return 0xffe9b443;
         return color;
     }
-    static boolean eligible(String tag){return "home".equals(tag)||"qs".equals(tag)||"qsSplit".equals(tag);}
+    // Opaque black/white maximizes contrast against an opaque fill (WCAG relative luminance).
+    static int contrastInk(int color){
+        double l=.2126*linear((color>>>16)&255)+.7152*linear((color>>>8)&255)+.0722*linear(color&255);
+        return l>=Math.sqrt(.0525)-.05?0xff000000:0xffffffff;
+    }
+    private static double linear(int c){
+        double v=c/255.0;
+        return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);
+    }
+    /** A single opaque foreground and opposite outline, never split by the fill boundary. */
+    static int digitInk(int style,int level,int nativeTint,int fill){
+        int s=style(style);
+        // Rings and the numeric-only style have a transparent center at all levels.
+        boolean openCenter=s==5||s==13||s==14;
+        return !openCenter&&level(level)>=50?contrastInk(fill):digitOutline(contrastInk(nativeTint));
+    }
+    static int digitOutline(int ink){return ink==0xff000000?0xffffffff:0xff000000;}
+    static boolean eligible(String tag){return "home".equals(tag)||"qs".equals(tag)||"qsSplit".equals(tag)||"keyguard".equals(tag);}
 }
+
 

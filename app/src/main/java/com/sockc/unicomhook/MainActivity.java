@@ -324,7 +324,7 @@ public final class MainActivity extends ToolActivity {
             options.addView(toggle);
             options.addView(lunar);
             Switch stack=new Switch(this);
-            stack.setText("双卡堆叠信号（状态栏）");
+            stack.setText("双卡堆叠信号（桌面与锁屏）");
             stack.setPadding(dp(24),dp(8),dp(24),dp(12));
             stack.setChecked(remote.getBoolean("oplus_signal_stack",false));
             options.addView(stack);
@@ -339,7 +339,7 @@ public final class MainActivity extends ToolActivity {
             media.setChecked(remote.getBoolean("oplus_notification_media",false));
             options.addView(media);
             new AlertDialog.Builder(this).setTitle("一加控制中心")
-                    .setMessage("分离式采用紧凑三行布局，农历可独立显示在日期同行。双卡堆叠时隐藏 R 及其占位；双行时钟显示时间和星期日期。仅影响桌面状态栏，请停用其他重复插件功能。经典式保留时间，空间足够时补充名称。媒体卡片恢复仅作用于解锁后的通知中心。\n\n仅适配一加 OxygenOS 16。修改后请重启系统界面或手机。"
+                    .setMessage("分离式采用紧凑三行布局，农历可独立显示在日期同行。双卡堆叠时隐藏 R 及其占位；双卡样式同步桌面与锁屏。双行时钟仅在桌面显示时间和星期日期。请停用其他重复插件功能。经典式保留时间，空间足够时补充名称。媒体卡片恢复仅作用于解锁后的通知中心。\n\n仅适配一加 OxygenOS 16。修改后请重启系统界面或手机。"
                             + (ScopeServiceBridge.isInScope(pkg)?"":"\n请在 LSPosed 勾选「系统界面」。"))
                     .setView(options).setNegativeButton("取消",null)
                     .setPositiveButton("保存",(d,w)->{

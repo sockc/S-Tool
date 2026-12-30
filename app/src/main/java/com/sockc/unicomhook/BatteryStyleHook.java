@@ -17,7 +17,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.WeakHashMap;
 
-/** OxygenOS 16 HOME/QS only. Keep native children, accessibility and visibility policy. */
+/** OxygenOS 16 HOME/QS/KEYGUARD only. Keep native children, accessibility and visibility policy. */
 final class BatteryStyleHook {
     private static final String BASE="com.oplus.systemui.statusbar.pipeline.battery.ui.";
     private static final WeakHashMap<View,Binding> VIEWS=new WeakHashMap<>();
@@ -133,11 +133,11 @@ final class BatteryStyleHook {
         Binding(Object vm){model=new WeakReference<>(vm);}
         void updateTint(View v){
             try{
-                Object vm=model.get();if(vm==null)return;
+                Object vm=model.get();if(vm==null){hasTint=false;return;}
                 Object state=colorValue.invoke(flow.invoke(vm));
-                if(state==null)return;
+                if(state==null){hasTint=false;return;}
                 int next=((Number)singleTone.invoke(state)).intValue();
-                if(android.graphics.Color.alpha(next)==0)return;
+                if(android.graphics.Color.alpha(next)==0){hasTint=false;return;}
                 hasTint=true;if(tint!=next){tint=next;v.invalidate();}
             }catch(Throwable ignored){}
         }
@@ -166,3 +166,4 @@ final class BatteryStyleHook {
         }
     }
 }
+
