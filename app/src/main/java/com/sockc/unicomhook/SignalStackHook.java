@@ -24,7 +24,7 @@ import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 import java.util.ArrayList;
 
-/** The OxygenOS 16 home status bar only. Keep all other mobile indicators native. */
+/** The OxygenOS 16 home and keyguard status bars only. Keep all other mobile indicators native. */
 final class SignalStackHook {
     private static final String BINDER="com.oplus.systemui.statusbar.pipeline.mobile.ui.view.OplusStatusBarMobileViewBinder";
     private static final String ROOT="com.oplus.systemui.statusbar.phone.signal.widget.OplusModernStatusBarMobileView";
@@ -80,26 +80,40 @@ final class SignalStackHook {
                 }
             });
             XposedBridge.hookMethod(bind,new XC_MethodHook(){
+                @Override protected void beforeHookedMethod(MethodHookParam p){
+                    if(Looper.myLooper()!=Looper.getMainLooper())return;
+                    try{
+                        ViewGroup root=(ViewGroup)p.args[1];Binding old=ROOTS.get(root);
+                        if(old==null)return;
+                        Object vm=p.args[0],loc=locationMethod.invoke(vm);
+                        String name=loc instanceof Enum?((Enum<?>)loc).name():null;
+                        int sub=((Number)subscription.invoke(vm)).intValue();
+                        if(SignalGeometryPolicy.sameLocation(old.location,name)&&old.subId==sub)return;
+                        ROOTS.remove(root);old.release(root);
+                        ImageView previous=old.image.get();if(previous!=null)MODELS.remove(previous);
+                    }catch(Throwable ignored){ }
+                }
                 @Override protected void afterHookedMethod(MethodHookParam p){
                     if(p.hasThrowable()||Looper.myLooper()!=Looper.getMainLooper())return;
                     try{
                         Object vm=p.args[0]; ViewGroup root=(ViewGroup)p.args[1];
                         Object loc=locationMethod.invoke(vm);
-                        if(loc==null||!"HOME".equals(((Enum<?>)loc).name())||!ROOT.equals(root.getClass().getName()))return;
+                        String locationName=loc instanceof Enum?((Enum<?>)loc).name():null;
+                        if(!SignalGeometryPolicy.eligible(locationName)||!ROOT.equals(root.getClass().getName()))return;
                         int sub=((Number)subscription.invoke(vm)).intValue();
                         int id=root.getResources().getIdentifier("mobile_signal","id","com.android.systemui");
                         View image=root.findViewById(id);
                         if(!(image instanceof ImageView)||sub<0)return;
                         Binding old=ROOTS.get(root);
                         if(old!=null){old.subId=sub;old.refresh();return;}
-                        Binding b=new Binding(root,(ImageView)image,sub);
+                        Binding b=new Binding(root,(ImageView)image,sub,locationName);
                         ROOTS.put(root,b);
                         root.addOnAttachStateChangeListener(b);
                         if(root.isAttachedToWindow())b.onViewAttachedToWindow(root);
                     }catch(Throwable e){XposedBridge.log("S-Tool/Signal: bind skipped "+e.getClass().getSimpleName());}
                 }
             });
-            // Keep native roaming visibility for restoration; hide only during a valid HOME stack.
+            // Keep native roaming visibility for restoration; hide only during a valid stack.
             try {
                 Method roam=binder.getDeclaredMethod("bindCustEx$updateMobileRoaming",ImageView.class,Space.class,int.class);
                 XposedBridge.hookMethod(roam,new XC_MethodHook(){
@@ -142,7 +156,7 @@ final class SignalStackHook {
                 });
             }catch(Throwable e){XposedBridge.log("S-Tool/Signal: slot hook unavailable "+e.getClass().getSimpleName());}
             installed=true;
-            XposedBridge.log("S-Tool/Signal: home stack installed");
+            XposedBridge.log("S-Tool/Signal: home/keyguard stack installed");
         }catch(Throwable e){
             if(updateHook!=null)try{updateHook.unhook();}catch(Throwable ignored){}
             XposedBridge.log("S-Tool/Signal: unsupported "+e.getClass().getSimpleName());
@@ -184,13 +198,19 @@ final class SignalStackHook {
         final WeakReference<ViewGroup> root;
         final WeakReference<ImageView> image;
         int subId;
+        final String location;
         final WeakHashMap<View,Integer> hiddenRoaming=new WeakHashMap<>();
         Drawable nativeDrawable;
         StackDrawable stack;
         ViewGroup.LayoutParams signalParams;
         int originalSignalWidth,originalSignalHeight,appliedSignalWidth,appliedSignalHeight;
         boolean hidden, attached, collapsed, reported, badgeReported;
-        Binding(ViewGroup r,ImageView i,int s){root=new WeakReference<>(r);image=new WeakReference<>(i);subId=s;}
+        Binding(ViewGroup r,ImageView i,int s,String loc){root=new WeakReference<>(r);image=new WeakReference<>(i);subId=s;location=loc;}
+        void release(ViewGroup r){
+            attached=false;r.removeOnAttachStateChangeListener(this);
+            if(r.getViewTreeObserver().isAlive())r.getViewTreeObserver().removeOnPreDrawListener(this);
+            restore();
+        }
         @Override public void onViewAttachedToWindow(View v){
             attached=true;
             v.getViewTreeObserver().addOnPreDrawListener(this);
@@ -215,7 +235,7 @@ final class SignalStackHook {
                     View child=parent.getChildAt(i);
                     if(child instanceof ViewGroup){
                         Binding b=ROOTS.get(child);
-                        if(b!=null&&b.attached&&child.isAttachedToWindow()&&(child.getVisibility()==View.VISIBLE||(b.collapsed&&child.getVisibility()==View.GONE)))group.add(b);
+                        if(b!=null&&SignalGeometryPolicy.sameLocation(location,b.location)&&b.attached&&child.isAttachedToWindow()&&(child.getVisibility()==View.VISIBLE||(b.collapsed&&child.getVisibility()==View.GONE)))group.add(b);
                     }
                 }
                 if(group.size()!=2||!group.contains(this)){restore();for(Binding b:group)b.restore();return;}
@@ -411,5 +431,6 @@ final class SignalStackHook {
         }
     }
 }
+
 
 

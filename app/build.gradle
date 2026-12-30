@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1815
-        versionName "1.8.15"
+        versionCode 1816
+        versionName "1.8.16"
     }
 
     buildTypes {
@@ -496,4 +496,5 @@ def batteryStyleVerify = tasks.register('verifyBatteryStylePolicy', JavaExec) {
     mainClass.set('com.sockc.unicomhook.BatteryStyleTest')
 }
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn batteryStyleVerify }
+
 

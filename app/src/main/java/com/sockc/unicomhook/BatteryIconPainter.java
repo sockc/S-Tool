@@ -1,7 +1,6 @@
 package com.sockc.unicomhook;
 
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
@@ -13,17 +12,22 @@ final class BatteryIconPainter {
     private final Path shape=new Path(), bolt=new Path();
     private int fill, tint;
 
-    private static int contrast(int c){
-        return (299*Color.red(c)+587*Color.green(c)+114*Color.blue(c))/1000>=145?Color.BLACK:Color.WHITE;
-    }
     private static int fade(int c,int a){return (c&0x00ffffff)|(a<<24);}
     private void color(int c){p.setColor(c);p.setStyle(Paint.Style.FILL);}
-    private void text(Canvas c,String label,float x,float y,float maxWidth,float font,int color){
-        p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
+    /** Draw the entire percentage in one color, with a narrow opposite-color halo.
+     * The only clipping is the outer battery shape, never the level fill boundary.
+     */
+    private void text(Canvas c,String label,float x,float y,float maxWidth,float font,int ink){
+        p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
         p.setTextAlign(Paint.Align.CENTER);p.setTextSize(font);
         float measured=p.measureText(label);
         if(measured>maxWidth)p.setTextSize(font*maxWidth/measured);
-        c.drawText(label,x,y-(p.ascent()+p.descent())/2,p);
+        float baseline=y-(p.ascent()+p.descent())/2;
+        p.setColor(BatteryStylePolicy.digitOutline(ink));p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.8f);p.setStrokeJoin(Paint.Join.ROUND);
+        c.drawText(label,x,baseline,p);
+        p.setStyle(Paint.Style.FILL);p.setColor(ink);
+        c.drawText(label,x,baseline,p);
     }
     private void round(Canvas c,float l,float t,float r,float b,float rad,int color){
         color(color);c.drawRoundRect(l,t,r,b,rad,rad,p);
@@ -37,6 +41,7 @@ final class BatteryIconPainter {
         float scale=Math.min(width/total,height/22f);
         if(scale<=0)return;
         tint=tone;fill=BatteryStylePolicy.accent(tone,value,charging,saver,colors);
+        int digitInk=BatteryStylePolicy.digitInk(s,value,tint,fill);
         int save=c.save();
         c.translate(left+(width-total*scale)/2,top+(height-22f*scale)/2);
         c.scale(scale,scale);
@@ -53,7 +58,7 @@ final class BatteryIconPainter {
                 p.setColor(fade(tint,65));c.drawCircle(11,11,8.7f,p);
                 p.setColor(fill);if(value>0)c.drawArc(2.3f,2.3f,19.7f,19.7f,-90,3.6f*value,false,p);
             }
-            if(percent)text(c,Integer.toString(value),11,11,13,10,tint);
+            if(percent)text(c,Integer.toString(value),11,11,13,10,digitInk);
         }else if(s==13){
             color(fade(tint,100));
             for(int i=0;i<4;i++)round(c,2+i*8,17,8+i*8,19,1,tint==fill?fade(tint,90):fade(fill,90));
@@ -61,7 +66,7 @@ final class BatteryIconPainter {
                 float filled=Math.min(6,Math.max(0,value*24f/100f-i*6));
                 if(filled>0)round(c,2+i*8,17,2+i*8+filled,19,1,fill);
             }
-            if(percent)text(c,Integer.toString(value),17,8,30,15,tint);
+            if(percent)text(c,Integer.toString(value),17,8,30,15,digitInk);
             else round(c,2,4,2+32*value/100f,12,3,fill);
         }else{
             shape.reset();
@@ -112,23 +117,14 @@ final class BatteryIconPainter {
                 p.setColor(tint);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(s==9?1f:1.5f);
                 c.drawRoundRect(l+.75f,t+.75f,r-.75f,b-.75f,rad,rad,p);
             }
-            if(percent&&(s==6||s==11)){
+            if(percent){
+                // Restore the fill clip first. Only the outer body may clip the text.
+                // 47%, 51%, and all other levels share one complete glyph run.
+                int digits=c.save();c.clipPath(shape);
                 float x=(l+r)/2,y=(t+b)/2;
-                round(c,x-9,y-6,x+9,y+6,3,fill);
-                text(c,Integer.toString(value),x,y,16,11,contrast(fill));
-            }else if(percent){
-                String label=Integer.toString(value);float x=(l+r)/2,y=(t+b)/2;
-                float font=(vertical||s==8||s==12)?10.5f:13.5f,max=r-l-4;
-                int unfilled=c.save();
-                c.clipPath(shape);
-                text(c,label,x,y,max,font,tint);
-                c.restoreToCount(unfilled);
-                int filled=c.save();c.clipPath(shape);
-                if(vertical)c.clipRect(l,bound,r,b);
-                else if(s==15)c.clipRect(bound,t,r,b);
-                else if(s==9||s==10||s==12)c.clipRect(l+3,t+3,Math.max(l+3,Math.min(bound,r-3)),b-3);
-                else c.clipRect(l,t,bound,b);
-                text(c,label,x,y,max,font,contrast(fill));c.restoreToCount(filled);
+                float font=(vertical||s==8||s==12)?10.5f:14f;
+                text(c,Integer.toString(value),x,y,r-l-5,font,digitInk);
+                c.restoreToCount(digits);
             }
         }
         if(charging){
@@ -139,4 +135,5 @@ final class BatteryIconPainter {
         c.restoreToCount(save);
     }
 }
+
 

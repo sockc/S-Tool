@@ -91,7 +91,7 @@ final class BatterySettings {
     private void open(){
         content.addView(preview,new LinearLayout.LayoutParams(-1,dp(46)));
         toggle("图标内显示电量",percent,0);
-        TextView hint=label("桌面与控制中心 · 选择样式",13);hint.setPadding(0,0,0,dp(6));content.addView(hint);
+        TextView hint=label("桌面、锁屏与控制中心 · 选择样式",13);hint.setPadding(0,0,0,dp(6));content.addView(hint);
         int columns=ctx.getResources().getConfiguration().screenWidthDp>=420?4:3;
         for(int row=0;row<(tiles.length+columns-1)/columns;row++){
             LinearLayout line=new LinearLayout(ctx);line.setOrientation(LinearLayout.HORIZONTAL);
@@ -173,4 +173,5 @@ final class BatterySettings {
         }
     }
 }
+
 
