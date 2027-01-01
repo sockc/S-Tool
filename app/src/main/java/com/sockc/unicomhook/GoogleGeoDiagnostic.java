@@ -39,6 +39,12 @@ final class GoogleGeoDiagnostic {
     private static int pinMask,centerMask;
     private static String visualResult="未填写";
     private static boolean colocated;
+    private static String probeScene;
+    private static final java.util.Map<String,Integer> probeCounts=new java.util.LinkedHashMap<>();
+    private static void resetProbe(){probeScene=null;probeCounts.clear();}
+    private static synchronized void startProbe(String scene){
+        start();probeScene=scene;long now=SystemClock.elapsedRealtime();captureUntil=now+GoogleGeoProbePolicy.WINDOW_MS;
+    }
     private static final String QUICK_PREFS="google_geo_local_options", QUICK_KEY="quick_shared_enabled";
     private static boolean quickSession,quickConsumed;
     private static Event quickTarget;
@@ -61,27 +67,27 @@ final class GoogleGeoDiagnostic {
         if(quickSession&&quickTarget==null&&captureUntil!=0&&now>=captureUntil){captureUntil=0;quickStatus="采集超时，请重新采集";}
         if(quickSession&&quickTarget!=null&&!quickConsumed&&now-quickTarget.time>GoogleGeoPreviewPolicy.QUICK_POINT_MS)quickStatus="坐标快照超时，请重新采集";
         if(comparisonUntil!=0&&now>=comparisonUntil){comparison=null;comparisonUntil=0;}
-        if(retainUntil!=0&&now>=retainUntil){events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;generation++;resetComparison();resetQuick();}
+        if(retainUntil!=0&&now>=retainUntil){events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;generation++;resetComparison();resetQuick();resetProbe();}
     }
     private static synchronized void start(){
         long now=SystemClock.elapsedRealtime();
-        generation++; events.clear();samples.clear();reference=null;resetComparison();resetQuick();startedAt=now;captureUntil=now+CAPTURE_MS;retainUntil=now+RETAIN_MS;
+        generation++; events.clear();samples.clear();reference=null;resetComparison();resetQuick();resetProbe();startedAt=now;captureUntil=now+CAPTURE_MS;retainUntil=now+RETAIN_MS;
         final long id=generation;
         timer.postDelayed(()->{synchronized(GoogleGeoDiagnostic.class){if(generation==id)expire(SystemClock.elapsedRealtime());}},RETAIN_MS+100);
     }
     private static synchronized void stop(){captureUntil=0;if(quickSession&&quickTarget==null&&!quickConsumed)quickStatus="采集已停止";}
     private static synchronized void startQuick(){
-        long now=SystemClock.elapsedRealtime();generation++;events.clear();samples.clear();reference=null;resetComparison();resetQuick();
+        long now=SystemClock.elapsedRealtime();generation++;events.clear();samples.clear();reference=null;resetComparison();resetQuick();resetProbe();
         quickSession=true;quickStatus="等待首次地图接收";startedAt=now;captureUntil=now+GoogleGeoPreviewPolicy.QUICK_CAPTURE_MS;retainUntil=now+GoogleGeoPreviewPolicy.QUICK_RETAIN_MS;
         long id=generation;timer.postDelayed(()->{synchronized(GoogleGeoDiagnostic.class){if(generation==id)expire(SystemClock.elapsedRealtime());}},GoogleGeoPreviewPolicy.QUICK_RETAIN_MS+100);
     }
-    private static synchronized void clear(){generation++;events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;resetComparison();resetQuick();}
+    private static synchronized void clear(){generation++;events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;resetComparison();resetQuick();resetProbe();}
     static synchronized long referenceSession(){
-        expire(SystemClock.elapsedRealtime());return retainUntil!=0?generation:0;
+        expire(SystemClock.elapsedRealtime());return retainUntil!=0&&probeScene==null?generation:0;
     }
     static synchronized boolean addReferenceSample(long session,GoogleGeoReferencePolicy.Sample sample){
         expire(SystemClock.elapsedRealtime());
-        if(generation!=session||retainUntil==0||sample==null||sample.first<startedAt)return false;
+        if(probeScene!=null||generation!=session||retainUntil==0||sample==null||sample.first<startedAt)return false;
         if(samples.size()>=6)samples.remove(0);
         samples.add(sample);return true;
     }
@@ -99,10 +105,17 @@ final class GoogleGeoDiagnostic {
             if(captureUntil<=now)return result;
             if("gate".equals(command)){
                 result.putLong("generation",generation);
+                result.putBoolean("probe",probeScene!=null);
+                if(probeScene!=null)result.putLong("probeUntil",captureUntil);
                 return result;
             }
             if(extras.getLong("generation",-1)!=generation)return result;
-            if(!"event".equals(command))return result;
+            if("probe".equals(command)){
+                String code=extras.getString("code","");
+                if(probeScene!=null&&GoogleGeoProbePolicy.allowed(stage,code))GoogleGeoProbePolicy.count(probeCounts,code);
+                return result;
+            }
+            if(probeScene!=null||!"event".equals(command))return result;
             String format=extras.getString("format","");
             if(!Arrays.asList("geo_q","geo_anchor","zero_anchor","unknown_geo","text_or_unknown_q","ambiguous_q","unsupported").contains(format))return result;
             GoogleGeoPolicy.Point p=extras.getBoolean("hasPoint")?
@@ -125,6 +138,7 @@ final class GoogleGeoDiagnostic {
         if(installed||!GoogleGeoPolicy.targetProcess(pkg,process))return;
         installed=true;
         if(GoogleGeoPolicy.HUB.equals(pkg)){
+            GoogleGeoMarkerProbe.install();
             hook(Instrumentation.class,"execStartActivity",GoogleGeoPolicy.OUT);
             hook(Instrumentation.class,"execStartActivityAsCaller",GoogleGeoPolicy.OUT);
             hook(Activity.class,"startActivityForResult",GoogleGeoPolicy.OUT);
@@ -151,45 +165,69 @@ final class GoogleGeoDiagnostic {
                         Intent intent=null;
                         for(Object arg:p.args)if(arg instanceof Intent){intent=(Intent)arg;break;}
                         if("callActivityOnCreate".equals(method)&&c instanceof Activity)intent=((Activity)c).getIntent();
-                        observe(c,intent,stage);
+                        observe(c,intent,stage,owner.getSimpleName()+"."+method);
                     }catch(Throwable ignored){/* observation only */}
                 }
             });
-            XposedBridge.log("GoogleGeo RC7 observation "+stage+" "+owner.getSimpleName()+"."+method+" count="+installedHooks.size());
+            XposedBridge.log("GoogleGeo RC8 observation "+stage+" "+owner.getSimpleName()+"."+method+" count="+installedHooks.size());
         }catch(Throwable ignored){}
     }
-    private static void observe(Context c,Intent i,String stage){
-        if(i==null||!Intent.ACTION_VIEW.equals(i.getAction())||i.getData()==null||!"geo".equalsIgnoreCase(i.getData().getScheme()))return;
+    private static void observe(Context c,Intent i,String stage,String endpoint){
+        if(i==null||!Intent.ACTION_VIEW.equals(i.getAction())||i.getData()==null)return;
+        boolean geo="geo".equalsIgnoreCase(i.getData().getScheme());
+        // Never inspect non-geo targets unless they explicitly target Maps from the scoped Hub.
+        String explicit=i.getComponent()!=null?i.getComponent().getPackageName():i.getPackage();
+        if(!geo&&!(GoogleGeoPolicy.OUT.equals(stage)&&GoogleGeoPolicy.MAPS.equals(explicit)))return;
         Bundle b=new Bundle();b.putString("stage",stage);
         Bundle gate=c.getContentResolver().call(ConfigProvider.CONTENT_URI,METHOD,"gate",b);
         long id=gate==null?0:gate.getLong("generation");
         if(id<=0)return;
+        boolean probe=gate.getBoolean("probe");
         if(GoogleGeoPolicy.OUT.equals(stage)){
-            String target=i.getComponent()!=null?i.getComponent().getPackageName():i.getPackage();
-            if(target==null){
-                // A geo: VIEW may be implicit. Accept only an actual Maps resolution.
-                // Do not capture arbitrary third-party launches or chooser payloads.
+            String target=explicit;
+            if(target==null&&geo){
                 ResolveInfo resolved=c.getPackageManager().resolveActivity(i,android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
                 target=resolved==null||resolved.activityInfo==null?null:resolved.activityInfo.packageName;
             }
-            if(!GoogleGeoPolicy.MAPS.equals(target))return;
+            if(probe){
+                String route=GoogleGeoPolicy.MAPS.equals(target)?(geo?(explicit!=null?"GEO_EXPLICIT_MAPS":"GEO_RESOLVED_MAPS"):"NON_GEO_EXPLICIT_MAPS"):"GEO_OTHER_OR_UNRESOLVED";
+                sendProbe(c,stage,id,route);
+                sendProbe(c,stage,id,GoogleGeoProbePolicy.endpoint(endpoint));
+                return;
+            }
+            if(!GoogleGeoPolicy.MAPS.equals(target)||!geo)return;
+        }else if(probe){
+            if(geo)sendProbe(c,stage,id,endpoint.endsWith("callActivityOnCreate")?"MAPS_GEO_COLD":"MAPS_GEO_WARM");
+            return;
         }
+        if(!geo)return;
         GoogleGeoPolicy.Target t=GoogleGeoPolicy.parse(i.getDataString());
         b.putLong("generation",id);b.putString("format",t.format);
         b.putBoolean("hasPoint",t.point!=null);
         if(t.point!=null){b.putDouble("lat",t.point.lat);b.putDouble("lon",t.point.lon);}
         c.getContentResolver().call(ConfigProvider.CONTENT_URI,METHOD,"event",b);
     }
+    static void sendProbe(Context c,String stage,long id,String code){
+        if(code==null||!GoogleGeoProbePolicy.allowed(stage,code))return;
+        Bundle b=new Bundle();b.putString("stage",stage);b.putLong("generation",id);b.putString("code",code);
+        try{c.getContentResolver().call(ConfigProvider.CONTENT_URI,METHOD,"probe",b);}catch(Throwable ignored){}
+    }
     private static synchronized String report(boolean exact){
         long now=SystemClock.elapsedRealtime();expire(now);
-        StringBuilder text=new StringBuilder("Google geo RC7 诊断（共享位置）\n");
+        StringBuilder text=new StringBuilder("Google geo RC8 诊断（共享位置 / 地图路径）\n");
         text.append("自动纠偏：关闭（仅用户确认后新查询）\n");
         if(quickSession){text.append("快捷状态：").append(quickStatus).append("\n");}
         text.append("对照记录：").append(comparison==null?"未锁定或已过期":"已锁定同一接收点 · 剩余 "+((comparisonUntil-now+999)/1000)+"秒").append('\n');
         text.append("图钉查询请求：").append(GoogleGeoPreviewPolicy.maskText(pinMask)).append("；居中请求：").append(GoogleGeoPreviewPolicy.maskText(centerMask)).append('\n');
         text.append("人工画面对照：").append(visualResult).append("（非自动渲染验证）\n");
         text.append(captureUntil>now?"采集中（剩余 "+((captureUntil-now+999)/1000)+" 秒）":"未采集").append('\n');
-        if(events.isEmpty())text.append("暂无记录。请在 LSPosed 勾选两个 Google 应用并重启目标应用；开始诊断后从查找中心跳转地图。\n");
+        if(probeScene!=null){
+            text.append("地图路径专项：").append(probeScene).append("（只读，不采集 Marker 坐标）\n");
+            if(probeCounts.isEmpty())text.append("  尚无探针记录，请重新进入查找中心地图。\n");
+            for(java.util.Map.Entry<String,Integer> e:probeCounts.entrySet())text.append("  ").append(e.getKey()).append(" · ").append(e.getValue()).append('\n');
+            text.append("  调用计数为限频样本，不代表设备数量；无法判断 Marker 归属或坐标系。\n");
+        }
+        if(events.isEmpty()&&probeScene==null)text.append("暂无记录。请在 LSPosed 勾选两个 Google 应用并重启目标应用；开始诊断后从查找中心跳转地图。\n");
         text.append("本机 GPS 可选采样组数：").append(samples.size()).append("（仅确认共享设备同处时用于对照）\n");
         for(GoogleGeoReferencePolicy.Sample sample:samples){
             text.append("  GPS +").append((sample.representative.time-startedAt)/1000).append("秒 · ").append(GoogleGeoReferencePolicy.quality(sample)).append('\n');
@@ -244,7 +282,7 @@ final class GoogleGeoDiagnostic {
     }
     static void show(Activity activity){
         boolean enabled=quickEnabled(activity);
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Google 定位诊断 RC7")
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Google 定位诊断 RC8")
                 .setMessage("共享位置快捷纠偏："+(enabled?"已开启（仍需确认）":"关闭")+"\n"+report(true)+"\n\n仅使用已获授权的共享位置。不保存位置或身份，不修改原跳转。")
                 .setPositiveButton(enabled?"快捷纠偏":"开始新诊断",(d,w)->{if(quickEnabled(activity))quickAction(activity);else{start();show(activity);}})
                 .setNeutralButton("更多操作",(d,w)->actions(activity))
@@ -255,22 +293,32 @@ final class GoogleGeoDiagnostic {
         if(remaining>0){Runnable close=dialog::dismiss;timer.postDelayed(close,remaining);dialog.setOnDismissListener(d->timer.removeCallbacks(close));}
     }
     private static void actions(Activity activity){
-        String[] items={"共享位置快捷纠偏："+(quickEnabled(activity)?"已开启":"关闭"),"开始新 A/B 诊断","共享坐标 A/B 对照","记录人工画面对照结果","停止采集并刷新","输入参考坐标（可选）","复制脱敏报告","清除全部记录","刷新","采集本机 GPS 参考（可选，前台30秒）"};
+        String[] items={"共享位置快捷纠偏："+(quickEnabled(activity)?"已开启":"关闭"),"开始新 A/B 诊断","共享坐标 A/B 对照","记录人工画面对照结果","停止采集并刷新","输入参考坐标（可选）","复制脱敏报告","清除全部记录","刷新","采集本机 GPS 参考（可选，前台30秒）","查找中心内部地图路径诊断（新增）"};
         new AlertDialog.Builder(activity).setTitle("定位诊断").setItems(items,(d,w)->{
             if(w==0){quickSetting(activity);return;}
             if(w==1)start();
             if(w==2){preview(activity);return;}
             if(w==3){recordResult(activity);return;}
             if(w==4)stop();
-            if(w==5){referenceDialog(activity);return;}
+            if(w==5){synchronized(GoogleGeoDiagnostic.class){if(probeScene!=null){Toast.makeText(activity,"地图路径诊断不读取参考坐标",Toast.LENGTH_SHORT).show();show(activity);return;}}referenceDialog(activity);return;}
             if(w==6){
                 ClipboardManager cm=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("Google geo 诊断",report(false)));Toast.makeText(activity,"已复制脱敏报告",Toast.LENGTH_SHORT).show();}
             }
             if(w==7)clear();
-            if(w==9){synchronized(GoogleGeoDiagnostic.class){if(quickSession){Toast.makeText(activity,"快捷纠偏不需要GPS，请先开始 A/B 诊断",Toast.LENGTH_SHORT).show();show(activity);return;}} activity.startActivityForResult(new Intent(activity,GoogleGeoReferenceActivity.class),GPS_REFERENCE_REQUEST);return;}
+            if(w==10){probeDialog(activity);return;}
+            if(w==9){synchronized(GoogleGeoDiagnostic.class){if(quickSession||probeScene!=null){Toast.makeText(activity,"此模式不使用GPS，请先开始 A/B 诊断",Toast.LENGTH_SHORT).show();show(activity);return;}} activity.startActivityForResult(new Intent(activity,GoogleGeoReferenceActivity.class),GPS_REFERENCE_REQUEST);return;}
             show(activity);
         }).setNegativeButton("返回",(d,w)->show(activity)).show();
+    }
+    private static void probeDialog(Activity activity){
+        String[] scenes={"本机设备图标","其他本人设备图标","已授权共享对象 / 跳转"};
+        new AlertDialog.Builder(activity).setTitle("查找中心地图路径诊断 · 120 秒")
+            .setItems(scenes,(d,w)->new AlertDialog.Builder(activity).setTitle("确认专项场景")
+                .setMessage("仅观察选定场景的公开 Maps SDK 接口、受限发送/接收路径计数；不会读取 Marker 坐标、标题、身份、设备列表或链接内容，不会修改地图。请只操作本人设备或已授权对象。若未命中，不代表没有内部 Marker。")
+                .setPositiveButton("开始并打开查找中心",(q,k)->{startProbe(scenes[w]);returnToHub(activity);})
+                .setNegativeButton("取消",(q,k)->show(activity)).show())
+            .setNegativeButton("返回",(d,w)->show(activity)).show();
     }
     private static void quickSetting(Activity activity){
         boolean current=quickEnabled(activity);
@@ -353,7 +401,7 @@ final class GoogleGeoDiagnostic {
         final Event incoming;final long session;final boolean locked;
         synchronized(GoogleGeoDiagnostic.class){
             long now=SystemClock.elapsedRealtime();expire(now);
-            if(quickSession){Toast.makeText(activity,"快捷采集与 A/B 诊断独立，请先开始新 A/B 诊断",Toast.LENGTH_LONG).show();show(activity);return;}
+            if(quickSession||probeScene!=null){Toast.makeText(activity,"当前专项与 A/B 诊断独立，请先开始新 A/B 诊断",Toast.LENGTH_LONG).show();show(activity);return;}
             locked=comparison!=null;Event recent=comparison;
             if(!locked)for(int i=events.size()-1;i>=0;i--){
                 Event e=events.get(i);if(GoogleGeoPolicy.IN.equals(e.stage)){recent=e;break;}

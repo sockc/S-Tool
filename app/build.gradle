@@ -27,7 +27,7 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1823
+        versionCode 1824
         versionName "1.8.17"
     }
 
@@ -504,6 +504,7 @@ def googleGeoCompile = tasks.register('compileGoogleGeoPolicyTest', JavaCompile)
             file('src/main/java/com/sockc/unicomhook/GoogleGeoReferencePolicy.java'),
             file('src/main/java/com/sockc/unicomhook/GoogleGeoCorrectionPolicy.java'),
             file('src/main/java/com/sockc/unicomhook/GoogleGeoPreviewPolicy.java'),
+            file('src/main/java/com/sockc/unicomhook/GoogleGeoProbePolicy.java'),
             rootProject.file('tools/GoogleGeoPolicyTest.java')
     classpath = files()
     destinationDirectory.set(layout.buildDirectory.dir('google-geo-test/classes'))

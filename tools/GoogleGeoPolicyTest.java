@@ -92,6 +92,16 @@ public final class GoogleGeoPolicyTest {
         check(GoogleGeoPreviewPolicy.quickQuery(true,true,false,false,GoogleGeoPolicy.IN,"geo_q",synthetic,1000,2000,1)==null);
         check(GoogleGeoPreviewPolicy.quickQuery(true,true,false,true,GoogleGeoPolicy.IN,"geo_q",synthetic,1000,121001,1)==null);
         check(GoogleGeoPreviewPolicy.quickQuery(true,true,false,true,GoogleGeoPolicy.OUT,"geo_q",synthetic,1000,2000,1)==null);
+        check(GoogleGeoProbePolicy.allowed(GoogleGeoPolicy.OUT,"SDK_ADD_MARKER"));
+        check(!GoogleGeoProbePolicy.allowed(GoogleGeoPolicy.IN,"SDK_ADD_MARKER"));
+        check(GoogleGeoProbePolicy.allowed(GoogleGeoPolicy.IN,"MAPS_GEO_COLD"));
+        check(!GoogleGeoProbePolicy.allowed(GoogleGeoPolicy.OUT,"arbitrary_private_data"));
+        check("OUT_INSTRUMENTATION".equals(GoogleGeoProbePolicy.endpoint("Instrumentation.execStartActivity")));
+        check(GoogleGeoProbePolicy.endpoint("unknown")==null);
+        java.util.Map<String,Integer> counts=new java.util.HashMap<>();
+        for(int k=0;k<250;k++)GoogleGeoProbePolicy.count(counts,"SDK_ADD_MARKER");
+        check(counts.get("SDK_ADD_MARKER")==200);
+        System.out.println("PASS Google geo RC8 bounded endpoint categories and stage isolation");
         System.out.println("PASS Google geo RC7 explicit one-shot shortcut, disabled/expiry/session/source-stage guards");
         System.out.println("PASS Google geo RC6 bounded snapshot, matching A/B modes, GPS-independent explicit queries");
         System.out.println("PASS Google geo RC4 reference gates, source/stage/expiry checks, URI preservation and double-conversion exclusion");
