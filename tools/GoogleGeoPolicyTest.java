@@ -84,6 +84,15 @@ public final class GoogleGeoPolicyTest {
         check(GoogleGeoPreviewPolicy.query(synthetic,2,false)==null);
         check(!GoogleGeoPreviewPolicy.complete(1,2));
         check(GoogleGeoPreviewPolicy.complete(3,0)&&GoogleGeoPreviewPolicy.complete(0,3));
+        check(GoogleGeoPreviewPolicy.quickQuery(true,true,false,true,GoogleGeoPolicy.IN,"geo_q",synthetic,1000,2000,1).equals(GoogleGeoPolicy.previewUri(transformed)));
+        check(GoogleGeoPreviewPolicy.quickQuery(true,true,false,true,GoogleGeoPolicy.IN,"geo_q",synthetic,1000,2000,0).equals(GoogleGeoPolicy.previewUri(synthetic)));
+        check(GoogleGeoPreviewPolicy.quickQuery(false,true,false,true,GoogleGeoPolicy.IN,"geo_q",synthetic,1000,2000,1)==null);
+        check(GoogleGeoPreviewPolicy.quickQuery(true,false,false,true,GoogleGeoPolicy.IN,"geo_q",synthetic,1000,2000,1)==null);
+        check(GoogleGeoPreviewPolicy.quickQuery(true,true,true,true,GoogleGeoPolicy.IN,"geo_q",synthetic,1000,2000,1)==null);
+        check(GoogleGeoPreviewPolicy.quickQuery(true,true,false,false,GoogleGeoPolicy.IN,"geo_q",synthetic,1000,2000,1)==null);
+        check(GoogleGeoPreviewPolicy.quickQuery(true,true,false,true,GoogleGeoPolicy.IN,"geo_q",synthetic,1000,121001,1)==null);
+        check(GoogleGeoPreviewPolicy.quickQuery(true,true,false,true,GoogleGeoPolicy.OUT,"geo_q",synthetic,1000,2000,1)==null);
+        System.out.println("PASS Google geo RC7 explicit one-shot shortcut, disabled/expiry/session/source-stage guards");
         System.out.println("PASS Google geo RC6 bounded snapshot, matching A/B modes, GPS-independent explicit queries");
         System.out.println("PASS Google geo RC4 reference gates, source/stage/expiry checks, URI preservation and double-conversion exclusion");
     }

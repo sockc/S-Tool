@@ -39,6 +39,12 @@ final class GoogleGeoDiagnostic {
     private static int pinMask,centerMask;
     private static String visualResult="未填写";
     private static boolean colocated;
+    private static final String QUICK_PREFS="google_geo_local_options", QUICK_KEY="quick_shared_enabled";
+    private static boolean quickSession,quickConsumed;
+    private static Event quickTarget;
+    private static String quickStatus="未启动";
+    private static boolean quickEnabled(Context c){return c.getSharedPreferences(QUICK_PREFS,Context.MODE_PRIVATE).getBoolean(QUICK_KEY,false);}
+    private static void resetQuick(){quickSession=false;quickConsumed=false;quickTarget=null;quickStatus="未启动";}
     private static void resetComparison(){
         comparison=null;comparisonUntil=0;pinMask=centerMask=0;visualResult="未填写";colocated=false;
     }
@@ -52,17 +58,24 @@ final class GoogleGeoDiagnostic {
         }
     }
     private static synchronized void expire(long now){
+        if(quickSession&&quickTarget==null&&captureUntil!=0&&now>=captureUntil){captureUntil=0;quickStatus="采集超时，请重新采集";}
+        if(quickSession&&quickTarget!=null&&!quickConsumed&&now-quickTarget.time>GoogleGeoPreviewPolicy.QUICK_POINT_MS)quickStatus="坐标快照超时，请重新采集";
         if(comparisonUntil!=0&&now>=comparisonUntil){comparison=null;comparisonUntil=0;}
-        if(retainUntil!=0&&now>=retainUntil){events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;generation++;resetComparison();}
+        if(retainUntil!=0&&now>=retainUntil){events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;generation++;resetComparison();resetQuick();}
     }
     private static synchronized void start(){
         long now=SystemClock.elapsedRealtime();
-        generation++; events.clear();samples.clear();reference=null;resetComparison();startedAt=now;captureUntil=now+CAPTURE_MS;retainUntil=now+RETAIN_MS;
+        generation++; events.clear();samples.clear();reference=null;resetComparison();resetQuick();startedAt=now;captureUntil=now+CAPTURE_MS;retainUntil=now+RETAIN_MS;
         final long id=generation;
         timer.postDelayed(()->{synchronized(GoogleGeoDiagnostic.class){if(generation==id)expire(SystemClock.elapsedRealtime());}},RETAIN_MS+100);
     }
-    private static synchronized void stop(){captureUntil=0;}
-    private static synchronized void clear(){generation++;events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;resetComparison();}
+    private static synchronized void stop(){captureUntil=0;if(quickSession&&quickTarget==null&&!quickConsumed)quickStatus="采集已停止";}
+    private static synchronized void startQuick(){
+        long now=SystemClock.elapsedRealtime();generation++;events.clear();samples.clear();reference=null;resetComparison();resetQuick();
+        quickSession=true;quickStatus="等待首次地图接收";startedAt=now;captureUntil=now+GoogleGeoPreviewPolicy.QUICK_CAPTURE_MS;retainUntil=now+GoogleGeoPreviewPolicy.QUICK_RETAIN_MS;
+        long id=generation;timer.postDelayed(()->{synchronized(GoogleGeoDiagnostic.class){if(generation==id)expire(SystemClock.elapsedRealtime());}},GoogleGeoPreviewPolicy.QUICK_RETAIN_MS+100);
+    }
+    private static synchronized void clear(){generation++;events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;resetComparison();resetQuick();}
     static synchronized long referenceSession(){
         expire(SystemClock.elapsedRealtime());return retainUntil!=0?generation:0;
     }
@@ -101,7 +114,10 @@ final class GoogleGeoDiagnostic {
                         (prior.point==null?p==null:p!=null&&GoogleGeoPolicy.distance(prior.point,p)<0.01))return result;
             }
             if(events.size()>=LIMIT)events.remove(0);
-            events.add(new Event(now,stage,format,p));
+            Event event=new Event(now,stage,format,p);events.add(event);
+            if(quickSession&&GoogleGeoPolicy.IN.equals(stage)){
+                quickTarget=event;captureUntil=0;quickStatus=GoogleGeoPreviewPolicy.eligible(stage,format,p,now,now,0)?"已锁定首个接收点，待用户确认":"首个接收点不支持纠偏，请重新采集";
+            }
             return result;
         }catch(Throwable ignored){return result;}
     }
@@ -139,7 +155,7 @@ final class GoogleGeoDiagnostic {
                     }catch(Throwable ignored){/* observation only */}
                 }
             });
-            XposedBridge.log("GoogleGeo RC6 observation "+stage+" "+owner.getSimpleName()+"."+method+" count="+installedHooks.size());
+            XposedBridge.log("GoogleGeo RC7 observation "+stage+" "+owner.getSimpleName()+"."+method+" count="+installedHooks.size());
         }catch(Throwable ignored){}
     }
     private static void observe(Context c,Intent i,String stage){
@@ -166,8 +182,9 @@ final class GoogleGeoDiagnostic {
     }
     private static synchronized String report(boolean exact){
         long now=SystemClock.elapsedRealtime();expire(now);
-        StringBuilder text=new StringBuilder("Google geo RC6 诊断（共享坐标对照）\n");
-        text.append("自动纠偏：关闭（RC6仅主动地图查询）\n");
+        StringBuilder text=new StringBuilder("Google geo RC7 诊断（共享位置）\n");
+        text.append("自动纠偏：关闭（仅用户确认后新查询）\n");
+        if(quickSession){text.append("快捷状态：").append(quickStatus).append("\n");}
         text.append("对照记录：").append(comparison==null?"未锁定或已过期":"已锁定同一接收点 · 剩余 "+((comparisonUntil-now+999)/1000)+"秒").append('\n');
         text.append("图钉查询请求：").append(GoogleGeoPreviewPolicy.maskText(pinMask)).append("；居中请求：").append(GoogleGeoPreviewPolicy.maskText(centerMask)).append('\n');
         text.append("人工画面对照：").append(visualResult).append("（非自动渲染验证）\n");
@@ -226,38 +243,117 @@ final class GoogleGeoDiagnostic {
         if(reverse!=null)text.append("    GCJ→WGS：").append(GoogleGeoPolicy.delta(ref,reverse)).append('\n');
     }
     static void show(Activity activity){
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Google 定位诊断 RC6（手动对照）")
-                .setMessage(report(true)+"\n\n请只使用已获授权的共享位置。仅本机内存；采集 5 分钟，10 分钟清除。不读取姓名、链接全文或额外参数。")
-                .setPositiveButton("开始新诊断",(d,w)->{start();show(activity);})
+        boolean enabled=quickEnabled(activity);
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Google 定位诊断 RC7")
+                .setMessage("共享位置快捷纠偏："+(enabled?"已开启（仍需确认）":"关闭")+"\n"+report(true)+"\n\n仅使用已获授权的共享位置。不保存位置或身份，不修改原跳转。")
+                .setPositiveButton(enabled?"快捷纠偏":"开始新诊断",(d,w)->{if(quickEnabled(activity))quickAction(activity);else{start();show(activity);}})
                 .setNeutralButton("更多操作",(d,w)->actions(activity))
                 .setNegativeButton("关闭",null).create();
-        if(dialog.getWindow()!=null)dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.show();
-        if(dialog.getWindow()!=null)dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         final long remaining;
         synchronized(GoogleGeoDiagnostic.class){remaining=retainUntil-SystemClock.elapsedRealtime();}
         if(remaining>0){Runnable close=dialog::dismiss;timer.postDelayed(close,remaining);dialog.setOnDismissListener(d->timer.removeCallbacks(close));}
     }
     private static void actions(Activity activity){
-        String[] items={"共享坐标 A/B 对照","记录人工画面对照结果","停止采集并刷新","输入参考坐标（可选）","复制脱敏报告","清除全部记录","刷新","采集本机 GPS 参考（可选，前台30秒）"};
+        String[] items={"共享位置快捷纠偏："+(quickEnabled(activity)?"已开启":"关闭"),"开始新 A/B 诊断","共享坐标 A/B 对照","记录人工画面对照结果","停止采集并刷新","输入参考坐标（可选）","复制脱敏报告","清除全部记录","刷新","采集本机 GPS 参考（可选，前台30秒）"};
         new AlertDialog.Builder(activity).setTitle("定位诊断").setItems(items,(d,w)->{
-            if(w==0){preview(activity);return;}
-            if(w==1){recordResult(activity);return;}
-            if(w==2)stop();
-            if(w==3){referenceDialog(activity);return;}
-            if(w==4){
+            if(w==0){quickSetting(activity);return;}
+            if(w==1)start();
+            if(w==2){preview(activity);return;}
+            if(w==3){recordResult(activity);return;}
+            if(w==4)stop();
+            if(w==5){referenceDialog(activity);return;}
+            if(w==6){
                 ClipboardManager cm=(ClipboardManager)activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 if(cm!=null){cm.setPrimaryClip(ClipData.newPlainText("Google geo 诊断",report(false)));Toast.makeText(activity,"已复制脱敏报告",Toast.LENGTH_SHORT).show();}
             }
-            if(w==5)clear();
-            if(w==7){activity.startActivityForResult(new Intent(activity,GoogleGeoReferenceActivity.class),GPS_REFERENCE_REQUEST);return;}
+            if(w==7)clear();
+            if(w==9){synchronized(GoogleGeoDiagnostic.class){if(quickSession){Toast.makeText(activity,"快捷纠偏不需要GPS，请先开始 A/B 诊断",Toast.LENGTH_SHORT).show();show(activity);return;}} activity.startActivityForResult(new Intent(activity,GoogleGeoReferenceActivity.class),GPS_REFERENCE_REQUEST);return;}
             show(activity);
         }).setNegativeButton("返回",(d,w)->show(activity)).show();
+    }
+    private static void quickSetting(Activity activity){
+        boolean current=quickEnabled(activity);
+        new AlertDialog.Builder(activity).setTitle("共享位置快捷纠偏")
+            .setMessage(current?"关闭快捷入口，并清除当前快捷采集。A/B 诊断仍可使用。":"开启快捷入口。每次须主动启动限时采集、从查找中心打开已授权共享目标，再确认新地图查询。不自动修改原跳转，不需要本机GPS。")
+            .setPositiveButton(current?"关闭":"开启",(d,w)->{
+                if(!activity.getSharedPreferences(QUICK_PREFS,Context.MODE_PRIVATE).edit().putBoolean(QUICK_KEY,!current).commit()){
+                    Toast.makeText(activity,"未能保存开关",Toast.LENGTH_SHORT).show();show(activity);return;
+                }
+                synchronized(GoogleGeoDiagnostic.class){if(quickSession)clear();}
+                show(activity);
+            }).setNegativeButton("取消",(d,w)->show(activity)).show();
+    }
+    private static void quickAction(Activity activity){
+        if(!quickEnabled(activity)){show(activity);return;}
+        final Event target;final long session;final boolean waiting;
+        synchronized(GoogleGeoDiagnostic.class){
+            long now=SystemClock.elapsedRealtime();expire(now);session=generation;
+            target=quickSession&&!quickConsumed&&quickTarget!=null&&
+                    GoogleGeoPreviewPolicy.quickEligible(quickTarget.stage,quickTarget.format,quickTarget.point,quickTarget.time,now)?quickTarget:null;
+            waiting=quickSession&&quickTarget==null&&captureUntil>now;
+        }
+        if(target!=null){confirmQuick(activity,session,target);return;}
+        if(waiting){
+            new AlertDialog.Builder(activity).setTitle("等待共享目标")
+                .setMessage("请从查找中心选择已授权的共享对象并打开 Google Maps，再返回此处。仅捕获本次采集的首个地图接收记录。")
+                .setPositiveButton("打开查找中心",(d,w)->returnToHub(activity))
+                .setNeutralButton("重新采集",(d,w)->beginQuick(activity))
+                .setNegativeButton("返回",(d,w)->show(activity)).show();return;
+        }
+        beginQuick(activity);
+    }
+    private static void beginQuick(Activity activity){
+        if(!quickEnabled(activity)){show(activity);return;}
+        new AlertDialog.Builder(activity).setTitle("开始共享位置快捷采集")
+            .setMessage("90 秒内从查找中心主动打开一个已获授权、位于中国大陆的共享对象。首个地图接收点将锁定，捕获后立即停止采集。不会自动纠偏。")
+            .setPositiveButton("开始并打开查找中心",(d,w)->{
+                if(!quickEnabled(activity)){show(activity);return;}
+                startQuick();returnToHub(activity);
+            }).setNegativeButton("取消",(d,w)->show(activity)).show();
+    }
+    private static void returnToHub(Activity activity){
+        show(activity);
+        try{
+            Intent launch=activity.getPackageManager().getLaunchIntentForPackage(GoogleGeoPolicy.HUB);
+            if(launch!=null)activity.startActivity(launch);
+            else Toast.makeText(activity,"请手动打开查找中心",Toast.LENGTH_LONG).show();
+        }catch(RuntimeException ignored){Toast.makeText(activity,"请手动打开查找中心",Toast.LENGTH_LONG).show();}
+    }
+    private static void confirmQuick(Activity activity,long session,Event target){
+        long age=Math.max(0,(SystemClock.elapsedRealtime()-target.time)/1000);
+        GoogleGeoPolicy.Point candidate=GoogleGeoPolicy.forward(target.point);
+        if(candidate==null){show(activity);return;}
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("确认共享目标 · "+age+"秒前")
+            .setMessage("请确认这就是刚才从查找中心主动打开的、已获授权且位于中国大陆的共享设备。来源身份未由系统核验。\n原始："+target.point.format()+"\n纠偏："+candidate.format()+"\n位移："+GoogleGeoPolicy.delta(target.point,candidate)+"\n仅新图钉查询，不启动导航、不刷新共享位置。")
+            .setPositiveButton("打开纠偏位置",(d,w)->launchQuick(activity,session,target,1))
+            .setNeutralButton("打开原始位置",(d,w)->launchQuick(activity,session,target,0))
+            .setNegativeButton("取消",(d,w)->show(activity)).create();
+        dialog.show();if(dialog.getWindow()!=null)dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    }
+    private static void launchQuick(Activity activity,long session,Event target,int variant){
+        final String uri;
+        synchronized(GoogleGeoDiagnostic.class){
+            long now=SystemClock.elapsedRealtime();expire(now);
+            uri=GoogleGeoPreviewPolicy.quickQuery(quickEnabled(activity),true,quickConsumed,session==generation&&quickSession&&quickTarget==target,
+                target.stage,target.format,target.point,target.time,now,variant);
+            if(uri==null){Toast.makeText(activity,"记录失效或已使用，请重新采集",Toast.LENGTH_LONG).show();show(activity);return;}
+            quickConsumed=true;captureUntil=0;quickStatus="已消耗本次快照，等待查询";
+        }
+        try{
+            activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(uri)).setPackage(GoogleGeoPolicy.MAPS));
+            synchronized(GoogleGeoDiagnostic.class){if(session==generation)quickStatus=(variant==1?"纠偏":"原始")+"地图查询已请求（画面待验证）";}
+        }catch(RuntimeException ignored){
+            synchronized(GoogleGeoDiagnostic.class){if(session==generation)quickStatus="查询失败，请重新采集";}
+            Toast.makeText(activity,"无法打开 Google Maps",Toast.LENGTH_SHORT).show();
+        }
+        show(activity);
     }
     private static void preview(Activity activity){
         final Event incoming;final long session;final boolean locked;
         synchronized(GoogleGeoDiagnostic.class){
             long now=SystemClock.elapsedRealtime();expire(now);
+            if(quickSession){Toast.makeText(activity,"快捷采集与 A/B 诊断独立，请先开始新 A/B 诊断",Toast.LENGTH_LONG).show();show(activity);return;}
             locked=comparison!=null;Event recent=comparison;
             if(!locked)for(int i=events.size()-1;i>=0;i--){
                 Event e=events.get(i);if(GoogleGeoPolicy.IN.equals(e.stage)){recent=e;break;}
