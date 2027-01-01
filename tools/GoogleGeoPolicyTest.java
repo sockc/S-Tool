@@ -70,6 +70,21 @@ public final class GoogleGeoPolicyTest {
         check(GoogleGeoCorrectionPolicy.rewrite("google.navigation:q=23.13,113.26")==null);
         check(GoogleGeoCorrectionPolicy.rewrite("geo:0,0?q=1.35,103.82")==null);
         check(GoogleGeoCorrectionPolicy.rewrite("geo:0,0?q=23.13,113.26#frag")==null);
+        check(GoogleGeoPreviewPolicy.eligible(GoogleGeoPolicy.IN,"geo_q",synthetic,1000,2000,0));
+        check(!GoogleGeoPreviewPolicy.eligible(GoogleGeoPolicy.OUT,"geo_q",synthetic,1000,2000,0));
+        check(!GoogleGeoPreviewPolicy.eligible(GoogleGeoPolicy.IN,"geo_anchor",synthetic,1000,2000,0));
+        check(!GoogleGeoPreviewPolicy.eligible(GoogleGeoPolicy.IN,"geo_q",synthetic,1000,182000,0));
+        check(GoogleGeoPreviewPolicy.eligible(GoogleGeoPolicy.IN,"geo_q",synthetic,1000,182000,200000));
+        check(!GoogleGeoPreviewPolicy.eligible(GoogleGeoPolicy.IN,"geo_q",synthetic,1000,200000,200000));
+        check(!GoogleGeoPreviewPolicy.eligible(GoogleGeoPolicy.IN,"geo_q",synthetic,3000,2000,0));
+        check(GoogleGeoPreviewPolicy.query(synthetic,0,false).equals(GoogleGeoPolicy.previewUri(synthetic)));
+        check(GoogleGeoPreviewPolicy.query(synthetic,1,false).equals(GoogleGeoPolicy.previewUri(transformed)));
+        check(GoogleGeoPreviewPolicy.query(synthetic,1,true).equals(GoogleGeoPolicy.centerUri(transformed)));
+        check(GoogleGeoPreviewPolicy.query(GoogleGeoPolicy.point(1.35,103.82),1,false)==null);
+        check(GoogleGeoPreviewPolicy.query(synthetic,2,false)==null);
+        check(!GoogleGeoPreviewPolicy.complete(1,2));
+        check(GoogleGeoPreviewPolicy.complete(3,0)&&GoogleGeoPreviewPolicy.complete(0,3));
+        System.out.println("PASS Google geo RC6 bounded snapshot, matching A/B modes, GPS-independent explicit queries");
         System.out.println("PASS Google geo RC4 reference gates, source/stage/expiry checks, URI preservation and double-conversion exclusion");
     }
 }
