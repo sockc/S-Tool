@@ -17,6 +17,22 @@ public final class GoogleGeoPolicyTest {
         check(GoogleGeoPolicy.distance(GoogleGeoPolicy.point(0,0),GoogleGeoPolicy.point(0,.001))>110);
         check(GoogleGeoPolicy.distance(GoogleGeoPolicy.point(0,0),GoogleGeoPolicy.point(0,.001))<112);
         check(GoogleGeoPolicy.delta(GoogleGeoPolicy.point(23,113),GoogleGeoPolicy.point(23,113)).contains("0.0 m"));
-        System.out.println("PASS Google geo parser, scope, ambiguity and distance");
+        check(GoogleGeoPolicy.targetProcess(GoogleGeoPolicy.HUB,GoogleGeoPolicy.HUB+":remote"));
+        check(!GoogleGeoPolicy.targetProcess(GoogleGeoPolicy.HUB,"other"));
+        GoogleGeoPolicy.Point synthetic=GoogleGeoPolicy.point(23.13,113.26);
+        GoogleGeoPolicy.Point transformed=GoogleGeoPolicy.forward(synthetic);
+        check(transformed!=null&&transformed.lon>synthetic.lon&&transformed.lat<synthetic.lat);
+        double fDist=GoogleGeoPolicy.distance(synthetic,transformed);
+        check(fDist>500&&fDist<800);
+        GoogleGeoPolicy.Point roundTrip=GoogleGeoPolicy.reverse(transformed);
+        check(roundTrip!=null&&GoogleGeoPolicy.distance(synthetic,roundTrip)<0.03);
+        check("WGS→GCJ".equals(GoogleGeoPolicy.best(synthetic,transformed)));
+        check("GCJ→WGS".equals(GoogleGeoPolicy.best(transformed,synthetic)));
+        check("保持原值".equals(GoogleGeoPolicy.best(synthetic,synthetic)));
+        check(GoogleGeoPolicy.forward(GoogleGeoPolicy.point(1.35,103.82))==null); // clearly outside the mainland diagnostic rectangle
+        check(GoogleGeoPolicy.forward(GoogleGeoPolicy.point(51.5,-0.12))==null);
+        check(GoogleGeoPolicy.reverse(GoogleGeoPolicy.point(51.5,-0.12))==null);
+        check(GoogleGeoPolicy.previewUri(synthetic).equals("geo:0,0?q=23.1300000,113.2600000"));
+        System.out.println("PASS Google geo RC2 parser, scope, ambiguity, distance, conversion round-trip and preview");
     }
 }

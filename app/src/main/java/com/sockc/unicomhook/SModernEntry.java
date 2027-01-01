@@ -65,7 +65,7 @@ public final class SModernEntry
             return;
         }
 
-        GoogleGeoDiagnostic.install(packageName,currentProcess);
+        if (GoogleGeoPolicy.target(packageName)) GoogleGeoDiagnostic.install(packageName,currentProcess);
         ProviderWakePilotHook.install(packageName);
         SwipeOriginHook.install(packageName,currentProcess);
 
