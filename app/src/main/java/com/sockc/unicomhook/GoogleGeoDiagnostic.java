@@ -38,6 +38,15 @@ final class GoogleGeoDiagnostic {
     private static long startedAt;
     private static String armStage, correctionStatus="关闭", claimedStage;
     private static long armUntil;
+    private static final List<String> checks=new ArrayList<>();
+    private static final java.util.Set<Class<?>> callbackClasses=new java.util.HashSet<>();
+    private static final ThreadLocal<Delivery> delivery=new ThreadLocal<>();
+    private static final class Delivery { final Activity activity; final Delivery parent; final XC_MethodHook.MethodHookParam owner; final Intent original; final String raw; String corrected; boolean entered; Delivery(Activity a,Delivery p,XC_MethodHook.MethodHookParam o,Intent i){activity=a;parent=p;owner=o;original=i;raw=i.getDataString();} }
+    private static void check(String stage,String reason){
+        String line=stage+" · "+reason;
+        if(!checks.isEmpty()&&checks.get(checks.size()-1).equals(line))return;
+        if(checks.size()>=24)checks.remove(0);checks.add(line);
+    }
     private static final Handler timer=new Handler(Looper.getMainLooper());
     private static GoogleGeoPolicy.Point reference;
     private static boolean installed;
@@ -47,7 +56,7 @@ final class GoogleGeoDiagnostic {
             this.time=time;this.stage=stage;this.format=format;this.point=point;
         }
     }
-    private static void resetCorrection(){armStage=null;armUntil=0;claimedStage=null;correctionStatus="关闭";}
+    private static void resetCorrection(){armStage=null;armUntil=0;claimedStage=null;correctionStatus="关闭";checks.clear();}
     private static synchronized void expire(long now){
         if(armUntil!=0&&now>=armUntil){armStage=null;armUntil=0;correctionStatus="授权超时，未修改";}
         if(retainUntil!=0&&now>=retainUntil){events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;generation++;resetCorrection();}
@@ -109,9 +118,11 @@ final class GoogleGeoDiagnostic {
                 GoogleGeoPolicy.Point raw=GoogleGeoPolicy.point(extras.getDouble("lat",Double.NaN),extras.getDouble("lon",Double.NaN));
                 GoogleGeoReferencePolicy.Sample sample=recentGps(now);
                 boolean verified=extras.getBoolean("sourceVerified");
-                if(!verified){correctionStatus="来源未核验，保持原值";return result;}
+                if(!verified){correctionStatus="来源未核验，保持原值";check(stage,"SOURCE_UNVERIFIED");return result;}
+                if(sample==null){correctionStatus="GPS_REFERENCE_EXPIRED";check(stage,correctionStatus);return result;}
+                if(raw==null||GoogleGeoPolicy.distance(raw,sample.representative.point)>50){correctionStatus="GPS_DISTANCE_REJECTED";check(stage,correctionStatus);return result;}
                 if(!GoogleGeoCorrectionPolicy.authorize(armStage,stage,now,armUntil,verified,raw,sample==null?null:sample.representative.point)){
-                    correctionStatus="未匹配近期本机 GPS 或已转换，保持原值";return result;
+                    correctionStatus="DATUM_OR_REPEAT_REJECTED";check(stage,correctionStatus);return result;
                 }
                 armStage=null;armUntil=0;claimedStage=stage;
                 correctionStatus="已消耗单次授权，等待 Hook 执行："+stage;
@@ -121,8 +132,13 @@ final class GoogleGeoDiagnostic {
                 if(stage.equals(claimedStage)){correctionStatus="已替换本次 geo 参数（地图结果待验证）："+stage;claimedStage=null;}
                 return result;
             }
-            if("skip".equals(command)){
-                if(stage.equals(armStage)&&armUntil>now)correctionStatus="本次跳转未通过来源或 URI 检查，保持原值";
+            if("skip".equals(command)||"trace".equals(command)){
+                String endpoint=extras.getString("endpoint","");
+                String reason=extras.getString("reason","");
+                if(!Arrays.asList("SEND","INSTRUMENTATION","COLD_CREATE","ACTIVITY_CALLBACK").contains(endpoint)||
+                    !Arrays.asList("SOURCE_UNAVAILABLE","SOURCE_OTHER","SOURCE_VERIFIED","TARGET_NOT_EXPLICIT","URI_UNSUPPORTED","INTENT_TYPE_UNSUPPORTED","CALLBACK_HOOK_READY","CALLBACK_HOOK_MISSING","CALLBACK_ENTERED","COLD_READ_ONLY","CALLBACK_RECEIVED_CORRECTED","CALLBACK_RETURNED","CALLBACK_THROWN","DISPATCH_CALLBACK_NOT_REACHED").contains(reason))return result;
+                check(stage,endpoint+" · "+reason);
+                if("skip".equals(command)&&stage.equals(armStage)&&armUntil>now)correctionStatus=endpoint+" · "+reason+"（保持原值）";
                 return result;
             }
             if(!"event".equals(command))return result;
@@ -151,7 +167,9 @@ final class GoogleGeoDiagnostic {
             hook(Activity.class,"startActivity",GoogleGeoPolicy.OUT);
             hook(ContextWrapper.class,"startActivity",GoogleGeoPolicy.OUT);
             hook(Activity.class,"startActivityIfNeeded",GoogleGeoPolicy.OUT);
-            try{hook(Class.forName("android.app.ContextImpl"),"startActivity",GoogleGeoPolicy.OUT);}
+            hook(Activity.class,"startActivityAsUser",GoogleGeoPolicy.OUT);
+            hook(ContextWrapper.class,"startActivityAsUser",GoogleGeoPolicy.OUT);
+            try{Class<?> cl=Class.forName("android.app.ContextImpl");hook(cl,"startActivity",GoogleGeoPolicy.OUT);hook(cl,"startActivityAsUser",GoogleGeoPolicy.OUT);}
             catch(Throwable ignored){}
         }else{
             hook(Instrumentation.class,"callActivityOnCreate",GoogleGeoPolicy.IN);
@@ -165,62 +183,135 @@ final class GoogleGeoDiagnostic {
                     try{
                         Context c=p.thisObject instanceof Context?(Context)p.thisObject:
                                 p.args.length>0&&p.args[0] instanceof Context?(Context)p.args[0]:null;
-                        if(c==null)return;
-                        if(!GoogleGeoPolicy.stageAllowed(c.getPackageName(),stage))return;
+                        if(c==null||!GoogleGeoPolicy.stageAllowed(c.getPackageName(),stage))return;
                         Intent intent=null;int intentIndex=-1;
                         for(int idx=0;idx<p.args.length;idx++)if(p.args[idx] instanceof Intent){intent=(Intent)p.args[idx];intentIndex=idx;break;}
-                        if(intent==null&&"callActivityOnCreate".equals(method)&&c instanceof Activity)intent=((Activity)c).getIntent();
+                        if(GoogleGeoPolicy.IN.equals(stage)&&c instanceof Activity){
+                            Activity a=(Activity)c;
+                            if("callActivityOnCreate".equals(method)){
+                                intent=a.getIntent();observe(c,intent,stage);
+                                trace(c,stage,"COLD_CREATE","COLD_READ_ONLY",false,intent);
+                                return;
+                            }
+                            if("callActivityOnNewIntent".equals(method)){
+                                // Install only on the actual Activity class hierarchy; never on unrelated apps.
+                                if(!isGeo(intent))return;
+                                observe(c,intent,stage);
+                                Bundle query=new Bundle();query.putString("stage",stage);
+                                Bundle gate=c.getContentResolver().call(ConfigProvider.CONTENT_URI,METHOD,"gate",query);
+                                if(gate==null||gate.getLong("generation")<=0)return;
+                                Delivery d=new Delivery(a,delivery.get(),p,intent);delivery.set(d);
+                                trace(c,stage,"INSTRUMENTATION",source(c,p.args,false),false,intent);
+                                trace(c,stage,"INSTRUMENTATION",installCallback(a.getClass())?"CALLBACK_HOOK_READY":"CALLBACK_HOOK_MISSING",false,intent);
+                                return;
+                            }
+                        }
                         observe(c,intent,stage);
-                        if(intentIndex>=0)maybeCorrect(c,intent,stage,method,p,intentIndex);
-                    }catch(Throwable ignored){/* fail open; never interrupt navigation */}
+                        if(intentIndex>=0)maybeCorrect(c,intent,stage,"SEND",p,intentIndex);
+                    }catch(Throwable ignored){/* fail open */}
+                }
+                @Override protected void afterHookedMethod(MethodHookParam p){
+                    if(!GoogleGeoPolicy.IN.equals(stage)||!"callActivityOnNewIntent".equals(method))return;
+                    Delivery d=delivery.get();
+                    if(d!=null&&d.owner==p){
+                        if(d.parent==null)delivery.remove();else delivery.set(d.parent);
+                        try{if(!d.entered)trace(d.activity,stage,"INSTRUMENTATION","DISPATCH_CALLBACK_NOT_REACHED",false,d.original);}catch(Throwable ignored){}
+                    }
                 }
             });
-            XposedBridge.log("GoogleGeo RC4 endpoint "+stage+" "+owner.getSimpleName()+"."+method+" count="+installedHooks.size());
-        }catch(Throwable ignored){/* unsupported framework variant; never interrupt navigation */}
+            XposedBridge.log("GoogleGeo RC5 endpoint "+stage+" "+owner.getSimpleName()+"."+method+" count="+installedHooks.size());
+        }catch(Throwable ignored){}
     }
-    private static boolean verifiedHubCaller(Context c,Object[] args){
-        if(Build.VERSION.SDK_INT<35)return false;
-        try{return Api35.verifiedHubCaller(c,args);}catch(Throwable ignored){return false;}
+    private static synchronized boolean installCallback(Class<?> type){
+        boolean ready=false;
+        for(Class<?> cl=type;cl!=null&&Activity.class.isAssignableFrom(cl);cl=cl.getSuperclass()){
+            if(callbackClasses.contains(cl)){ready=true;continue;}
+            try{
+                java.util.Set<?> hooks=XposedBridge.hookAllMethods(cl,"onNewIntent",new XC_MethodHook(){
+                    @Override protected void beforeHookedMethod(MethodHookParam p){
+                        try{
+                            Delivery d=delivery.get();
+                            if(d==null||d.activity!=p.thisObject||p.args.length==0||!(p.args[0] instanceof Intent))return;
+                            Intent i=(Intent)p.args[0];
+                            if(!isGeo(i)||(!d.raw.equals(i.getDataString())&&(d.corrected==null||!d.corrected.equals(i.getDataString()))))return;
+                            d.entered=true;
+                            trace(d.activity,GoogleGeoPolicy.IN,"ACTIVITY_CALLBACK","CALLBACK_ENTERED",false,i);
+                            if(d.corrected!=null&&d.corrected.equals(i.getDataString())){
+                                trace(d.activity,GoogleGeoPolicy.IN,"ACTIVITY_CALLBACK","CALLBACK_RECEIVED_CORRECTED",false,i);
+                                return;
+                            }
+                            maybeCorrect(d.activity,i,GoogleGeoPolicy.IN,"ACTIVITY_CALLBACK",p,0);
+                            if(p.args[0]!=i&&p.args[0] instanceof Intent){
+                                d.corrected=((Intent)p.args[0]).getDataString();
+                                trace(d.activity,GoogleGeoPolicy.IN,"ACTIVITY_CALLBACK","CALLBACK_RECEIVED_CORRECTED",false,(Intent)p.args[0]);
+                            }
+                        }catch(Throwable ignored){}
+                    }
+                    @Override protected void afterHookedMethod(MethodHookParam p){
+                        try{
+                            Delivery d=delivery.get();
+                            if(d==null||d.activity!=p.thisObject||d.corrected==null||p.args.length==0||!(p.args[0] instanceof Intent))return;
+                            Intent i=(Intent)p.args[0];
+                            if(d.corrected.equals(i.getDataString()))
+                                trace(d.activity,GoogleGeoPolicy.IN,"ACTIVITY_CALLBACK",p.hasThrowable()?"CALLBACK_THROWN":"CALLBACK_RETURNED",false,i);
+                        }catch(Throwable ignored){}
+                    }
+                });
+                if(!hooks.isEmpty()){callbackClasses.add(cl);ready=true;}
+            }catch(Throwable ignored){}
+        }
+        return ready;
+    }
+    private static String source(Context c,Object[] args,boolean callback){
+        if(Build.VERSION.SDK_INT<35)return "SOURCE_UNAVAILABLE";
+        try{return Api35.source(c,args,callback);}catch(Throwable ignored){return "SOURCE_UNAVAILABLE";}
     }
     private static final class Api35 {
-        static boolean verifiedHubCaller(Context c,Object[] args)throws android.content.pm.PackageManager.NameNotFoundException {
-            for(Object obj:args){
-                if(!(obj instanceof ComponentCaller))continue;
-                ComponentCaller caller=(ComponentCaller)obj;
-                if(!GoogleGeoPolicy.HUB.equals(caller.getPackage()))return false;
-                int uid=caller.getUid();
-                return uid>=0&&c.getPackageManager().getPackageUid(GoogleGeoPolicy.HUB,0)==uid;
-            }
-            return false;
+        static String source(Context c,Object[] args,boolean callback)throws android.content.pm.PackageManager.NameNotFoundException {
+            ComponentCaller caller=null;
+            if(callback&&c instanceof Activity){
+                // The platform binds getCurrentCaller to the current onNewIntent delivery.
+                // Do not fall back to an argument if the current identity is unavailable.
+                caller=((Activity)c).getCurrentCaller();
+            }else for(Object obj:args)if(obj instanceof ComponentCaller){caller=(ComponentCaller)obj;break;}
+            if(caller==null)return "SOURCE_UNAVAILABLE";
+            String pkg=caller.getPackage();int uid=caller.getUid();
+            if(pkg==null||uid<0)return "SOURCE_UNAVAILABLE";
+            return GoogleGeoPolicy.HUB.equals(pkg)&&c.getPackageManager().getPackageUid(GoogleGeoPolicy.HUB,0)==uid?
+                   "SOURCE_VERIFIED":"SOURCE_OTHER";
         }
+    }
+    private static boolean isGeo(Intent i){
+        return i!=null&&Intent.ACTION_VIEW.equals(i.getAction())&&i.getData()!=null&&"geo".equalsIgnoreCase(i.getData().getScheme());
+    }
+    private static void trace(Context c,String stage,String endpoint,String reason,boolean skip,Intent i){
+        if(!isGeo(i))return;
+        Bundle b=new Bundle();b.putString("stage",stage);
+        Bundle gate=c.getContentResolver().call(ConfigProvider.CONTENT_URI,METHOD,"gate",b);
+        if(gate==null||gate.getLong("generation")<=0)return;
+        b.putLong("generation",gate.getLong("generation"));b.putString("endpoint",endpoint);b.putString("reason",reason);
+        c.getContentResolver().call(ConfigProvider.CONTENT_URI,METHOD,skip?"skip":"trace",b);
     }
     private static boolean explicitMaps(Context c,Intent i){
         if(i.getComponent()!=null)return GoogleGeoPolicy.MAPS.equals(i.getComponent().getPackageName())&&
                 (i.getPackage()==null||GoogleGeoPolicy.MAPS.equals(i.getPackage()));
         return GoogleGeoPolicy.MAPS.equals(i.getPackage());
     }
-    private static void maybeCorrect(Context c,Intent i,String stage,String method,XC_MethodHook.MethodHookParam param,int idx){
-        if(i==null||!Intent.ACTION_VIEW.equals(i.getAction())||i.getData()==null||
-                !"geo".equals(i.getData().getScheme())||i.getSelector()!=null||i.getType()!=null||i.getClipData()!=null)return;
-        // One selected endpoint per arm. Receiver never uses getReferrer, initial
-        // caller, intent extras or time proximity as a substitute for verified caller.
+    private static void maybeCorrect(Context c,Intent i,String stage,String endpoint,XC_MethodHook.MethodHookParam param,int idx){
+        if(!isGeo(i))return;
         Bundle b=new Bundle();b.putString("stage",stage);
         Bundle gate=c.getContentResolver().call(ConfigProvider.CONTENT_URI,METHOD,"gate",b);
         if(gate==null||!gate.getBoolean("armed"))return;
         b.putLong("generation",gate.getLong("generation"));
-        boolean source=GoogleGeoPolicy.OUT.equals(stage)?GoogleGeoPolicy.HUB.equals(c.getPackageName())&&explicitMaps(c,i):
-                "callActivityOnNewIntent".equals(method)&&verifiedHubCaller(c,param.args);
-        GoogleGeoCorrectionPolicy.Rewrite candidate=source?GoogleGeoCorrectionPolicy.rewrite(i.getDataString()):null;
-        if(candidate==null){
-            c.getContentResolver().call(ConfigProvider.CONTENT_URI,METHOD,"skip",b);
-            return;
-        }
-        // Keep the concrete Intent subclass on inbound framework paths; replacing
-        // a ReferrerIntent with plain Intent would violate the method signature.
+        String verdict=GoogleGeoPolicy.OUT.equals(stage)?(explicitMaps(c,i)?"SOURCE_VERIFIED":"TARGET_NOT_EXPLICIT"):source(c,param.args,true);
+        trace(c,stage,endpoint,verdict,!"SOURCE_VERIFIED".equals(verdict),i);
+        if(!"SOURCE_VERIFIED".equals(verdict))return;
+        GoogleGeoCorrectionPolicy.Rewrite candidate=i.getSelector()!=null||i.getType()!=null||i.getClipData()!=null?null:GoogleGeoCorrectionPolicy.rewrite(i.getDataString());
+        if(candidate==null){trace(c,stage,endpoint,"URI_UNSUPPORTED",true,i);return;}
         Class<?>[] declared=param.method instanceof java.lang.reflect.Method?
                 ((java.lang.reflect.Method)param.method).getParameterTypes():null;
         if(declared==null||idx>=declared.length||declared[idx]!=Intent.class){
-            c.getContentResolver().call(ConfigProvider.CONTENT_URI,METHOD,"skip",b);return;
+            trace(c,stage,endpoint,"INTENT_TYPE_UNSUPPORTED",true,i);return;
         }
         Intent replacement=new Intent(i).setData(Uri.parse(candidate.uri));
         b.putBoolean("sourceVerified",true);b.putDouble("lat",candidate.original.lat);b.putDouble("lon",candidate.original.lon);
@@ -253,12 +344,13 @@ final class GoogleGeoDiagnostic {
     }
     private static synchronized String report(boolean exact){
         long now=SystemClock.elapsedRealtime();expire(now);
-        StringBuilder text=new StringBuilder("Google geo RC4 诊断（单次实验）\n");
+        StringBuilder text=new StringBuilder("Google geo RC5 诊断（单次实验）\n");
         text.append("实验纠偏：").append(correctionStatus);
         if(armUntil>now)text.append(" · 剩余 ").append((armUntil-now+999)/1000).append(" 秒");
         text.append('\n');
         text.append(captureUntil>now?"采集中（剩余 "+((captureUntil-now+999)/1000)+" 秒）":"未采集").append('\n');
         if(events.isEmpty())text.append("暂无记录。请在 LSPosed 勾选两个 Google 应用并重启目标应用；开始诊断后从查找中心跳转地图。\n");
+        for(String line:checks)text.append("  检查 · ").append(line).append('\n');
         text.append("本机 GPS 合格采样组数：").append(samples.size()).append("（仅本人设备参考）\n");
         for(GoogleGeoReferencePolicy.Sample sample:samples){
             text.append("  GPS +").append((sample.representative.time-startedAt)/1000).append("秒 · ").append(GoogleGeoReferencePolicy.quality(sample)).append('\n');
@@ -312,7 +404,7 @@ final class GoogleGeoDiagnostic {
         if(reverse!=null)text.append("    GCJ→WGS：").append(GoogleGeoPolicy.delta(ref,reverse)).append('\n');
     }
     static void show(Activity activity){
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Google 定位诊断 RC4（默认关闭）")
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Google 定位诊断 RC5（默认关闭）")
                 .setMessage(report(true)+"\n\n请只使用已获授权的共享位置。仅本机内存；采集 5 分钟，10 分钟清除。不读取姓名、链接全文或额外参数。")
                 .setPositiveButton("开始新诊断",(d,w)->{start();show(activity);})
                 .setNeutralButton("更多操作",(d,w)->actions(activity))
