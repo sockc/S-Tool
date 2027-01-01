@@ -52,6 +52,24 @@ public final class GoogleGeoPolicyTest {
         check(GoogleGeoReferencePolicy.match(samples,200000).nearest==null);
         fixes.add(GoogleGeoReferencePolicy.accept(GoogleGeoPolicy.point(23.15,113.26),15000,15000,10000,8,false,true));
         check(GoogleGeoReferencePolicy.summarize(fixes)==null);
-        System.out.println("PASS Google geo RC3 conversion, preview, GPS freshness, quality, stationary and time pairing");
+        GoogleGeoCorrectionPolicy.Rewrite fix=GoogleGeoCorrectionPolicy.rewrite("geo:0,0?q=23.13,113.26%28Example%29&z=19");
+        check(fix!=null&&fix.uri.contains("Example")&&fix.uri.contains("z=19"));
+        check(GoogleGeoPolicy.distance(fix.corrected,transformed)<0.01);
+        check(GoogleGeoCorrectionPolicy.eligible(fix.original,synthetic));
+        check(!GoogleGeoCorrectionPolicy.eligible(fix.corrected,synthetic));
+        check(!GoogleGeoCorrectionPolicy.eligible(GoogleGeoPolicy.point(23.15,113.26),synthetic));
+        check(GoogleGeoCorrectionPolicy.authorize(GoogleGeoPolicy.OUT,GoogleGeoPolicy.OUT,10,20,true,fix.original,synthetic));
+        check(!GoogleGeoCorrectionPolicy.authorize(GoogleGeoPolicy.OUT,GoogleGeoPolicy.IN,10,20,true,fix.original,synthetic));
+        check(!GoogleGeoCorrectionPolicy.authorize(GoogleGeoPolicy.OUT,GoogleGeoPolicy.OUT,20,20,true,fix.original,synthetic));
+        check(!GoogleGeoCorrectionPolicy.authorize(GoogleGeoPolicy.OUT,GoogleGeoPolicy.OUT,10,20,false,fix.original,synthetic));
+        check(!GoogleGeoCorrectionPolicy.authorize(GoogleGeoPolicy.OUT,GoogleGeoPolicy.OUT,10,20,true,fix.corrected,synthetic));
+        check(GoogleGeoCorrectionPolicy.rewrite("geo:0,0?q=23.13,113.26&q=23.14,113.26")==null);
+        check(GoogleGeoCorrectionPolicy.rewrite("geo:23.3,113.2?q=23.13,113.26")==null);
+        check(GoogleGeoCorrectionPolicy.rewrite("geo:0,0?q=address")==null);
+        check(GoogleGeoCorrectionPolicy.rewrite("geo:0,0?q=23.13,113.26&navigate=true")==null);
+        check(GoogleGeoCorrectionPolicy.rewrite("google.navigation:q=23.13,113.26")==null);
+        check(GoogleGeoCorrectionPolicy.rewrite("geo:0,0?q=1.35,103.82")==null);
+        check(GoogleGeoCorrectionPolicy.rewrite("geo:0,0?q=23.13,113.26#frag")==null);
+        System.out.println("PASS Google geo RC4 reference gates, source/stage/expiry checks, URI preservation and double-conversion exclusion");
     }
 }
