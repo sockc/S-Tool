@@ -26,5 +26,7 @@
 
 
         <item>com.jingyao.easybike</item>
+        <item>com.google.android.apps.adm</item>
+        <item>com.google.android.apps.maps</item>
     </string-array>
 </resources>

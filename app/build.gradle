@@ -27,8 +27,8 @@ android {
         applicationId "com.sockc.unicomhook"
         minSdk 26
         targetSdk 34
-        versionCode 1816
-        versionName "1.8.16"
+        versionCode 1817
+        versionName "1.8.17"
     }
 
     buildTypes {
@@ -498,3 +498,17 @@ def batteryStyleVerify = tasks.register('verifyBatteryStylePolicy', JavaExec) {
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn batteryStyleVerify }
 
 
+
+def googleGeoCompile = tasks.register('compileGoogleGeoPolicyTest', JavaCompile) {
+    source file('src/main/java/com/sockc/unicomhook/GoogleGeoPolicy.java'),
+            rootProject.file('tools/GoogleGeoPolicyTest.java')
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir('google-geo-test/classes'))
+    options.encoding = 'UTF-8'
+}
+def googleGeoVerify = tasks.register('verifyGoogleGeoPolicy', JavaExec) {
+    dependsOn googleGeoCompile
+    classpath = files(googleGeoCompile.flatMap { it.destinationDirectory })
+    mainClass.set('com.sockc.unicomhook.GoogleGeoPolicyTest')
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn googleGeoVerify }

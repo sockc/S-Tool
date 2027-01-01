@@ -64,6 +64,9 @@ public final class ConfigProvider extends ContentProvider {
             String arg,
             Bundle extras
     ) {
+        if (GoogleGeoDiagnostic.METHOD.equals(method)) {
+            return GoogleGeoDiagnostic.call(getContext(),arg,extras);
+        }
         if (SwipeFreezeBridge.METHOD.equals(method)) {
             return SwipeFreezeBridge.call(getContext(),arg,extras);
         }
