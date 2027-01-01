@@ -107,6 +107,9 @@ final class GoogleGeoPolicy {
     static String previewUri(Point p){
         return p==null?null:String.format(Locale.US,"geo:0,0?q=%.7f,%.7f",p.lat,p.lon);
     }
+    static String centerUri(Point p){
+        return p==null?null:String.format(Locale.US,"geo:%.7f,%.7f?z=20",p.lat,p.lon);
+    }
     static double distance(Point a,Point b){
         double dlat=Math.toRadians(b.lat-a.lat),dlon=Math.toRadians(b.lon-a.lon);
         double h=Math.sin(dlat/2)*Math.sin(dlat/2)+Math.cos(Math.toRadians(a.lat))*Math.cos(Math.toRadians(b.lat))*Math.sin(dlon/2)*Math.sin(dlon/2);

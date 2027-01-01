@@ -27,10 +27,13 @@ import java.util.List;
 /** Explicit, bounded local diagnostic. No modifications, network, background location or disk. */
 final class GoogleGeoDiagnostic {
     static final String METHOD = "google_geo_diagnostic_v1";
+    static final int GPS_REFERENCE_REQUEST=4202;
     private static final long CAPTURE_MS=5*60_000L, RETAIN_MS=10*60_000L;
     private static final int LIMIT=16;
     private static long generation, captureUntil, retainUntil;
     private static final List<Event> events=new ArrayList<>();
+    private static final List<GoogleGeoReferencePolicy.Sample> samples=new ArrayList<>();
+    private static long startedAt;
     private static final Handler timer=new Handler(Looper.getMainLooper());
     private static GoogleGeoPolicy.Point reference;
     private static boolean installed;
@@ -41,16 +44,25 @@ final class GoogleGeoDiagnostic {
         }
     }
     private static synchronized void expire(long now){
-        if(retainUntil!=0&&now>=retainUntil){events.clear();reference=null;captureUntil=retainUntil=0;generation++;}
+        if(retainUntil!=0&&now>=retainUntil){events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;generation++;}
     }
     private static synchronized void start(){
         long now=SystemClock.elapsedRealtime();
-        generation++; events.clear();reference=null;captureUntil=now+CAPTURE_MS;retainUntil=now+RETAIN_MS;
+        generation++; events.clear();samples.clear();reference=null;startedAt=now;captureUntil=now+CAPTURE_MS;retainUntil=now+RETAIN_MS;
         final long id=generation;
         timer.postDelayed(()->{synchronized(GoogleGeoDiagnostic.class){if(generation==id)expire(SystemClock.elapsedRealtime());}},RETAIN_MS+100);
     }
     private static synchronized void stop(){captureUntil=0;}
-    private static synchronized void clear(){generation++;events.clear();reference=null;captureUntil=retainUntil=0;}
+    private static synchronized void clear(){generation++;events.clear();samples.clear();reference=null;captureUntil=retainUntil=0;}
+    static synchronized long referenceSession(){
+        expire(SystemClock.elapsedRealtime());return retainUntil!=0?generation:0;
+    }
+    static synchronized boolean addReferenceSample(long session,GoogleGeoReferencePolicy.Sample sample){
+        expire(SystemClock.elapsedRealtime());
+        if(generation!=session||retainUntil==0||sample==null||sample.first<startedAt)return false;
+        if(samples.size()>=6)samples.remove(0);
+        samples.add(sample);return true;
+    }
     // ConfigProvider is exported; authenticate Binder UID and never return stored locations.
     static synchronized Bundle call(Context context,String command,Bundle extras){
         Bundle result=new Bundle();
@@ -89,6 +101,9 @@ final class GoogleGeoDiagnostic {
             hook(Activity.class,"startActivityForResult",GoogleGeoPolicy.OUT);
             hook(Activity.class,"startActivity",GoogleGeoPolicy.OUT);
             hook(ContextWrapper.class,"startActivity",GoogleGeoPolicy.OUT);
+            hook(Activity.class,"startActivityIfNeeded",GoogleGeoPolicy.OUT);
+            try{hook(Class.forName("android.app.ContextImpl"),"startActivity",GoogleGeoPolicy.OUT);}
+            catch(Throwable ignored){}
         }else{
             hook(Instrumentation.class,"callActivityOnCreate",GoogleGeoPolicy.IN);
             hook(Instrumentation.class,"callActivityOnNewIntent",GoogleGeoPolicy.IN);
@@ -96,7 +111,7 @@ final class GoogleGeoDiagnostic {
     }
     private static void hook(Class<?> owner,String method,String stage){
         try{
-            XposedBridge.hookAllMethods(owner,method,new XC_MethodHook(){
+            java.util.Set<?> installedHooks=XposedBridge.hookAllMethods(owner,method,new XC_MethodHook(){
                 @Override protected void beforeHookedMethod(MethodHookParam p){
                     try{
                         Context c=p.thisObject instanceof Context?(Context)p.thisObject:
@@ -110,6 +125,7 @@ final class GoogleGeoDiagnostic {
                     }catch(Throwable ignored){/* observational only */}
                 }
             });
+            XposedBridge.log("GoogleGeo RC3 endpoint "+stage+" "+owner.getSimpleName()+"."+method+" count="+installedHooks.size());
         }catch(Throwable ignored){/* unsupported framework variant; never interrupt navigation */}
     }
     private static void observe(Context c,Intent i,String stage){
@@ -136,12 +152,16 @@ final class GoogleGeoDiagnostic {
     }
     private static synchronized String report(boolean exact){
         long now=SystemClock.elapsedRealtime();expire(now);
-        StringBuilder text=new StringBuilder("Google geo RC2 只读诊断\n");
+        StringBuilder text=new StringBuilder("Google geo RC3 只读诊断\n");
         text.append(captureUntil>now?"采集中（剩余 "+((captureUntil-now+999)/1000)+" 秒）":"未采集").append('\n');
         if(events.isEmpty())text.append("暂无记录。请在 LSPosed 勾选两个 Google 应用并重启目标应用；开始诊断后从查找中心跳转地图。\n");
+        text.append("本机 GPS 合格采样组数：").append(samples.size()).append("（仅本人设备参考）\n");
+        for(GoogleGeoReferencePolicy.Sample sample:samples){
+            text.append("  GPS +").append((sample.representative.time-startedAt)/1000).append("秒 · ").append(GoogleGeoReferencePolicy.quality(sample)).append('\n');
+        }
         Event outgoing=null;
         for(Event e:events){
-            text.append(e.stage).append(" · ").append(e.format).append('\n');
+            text.append(e.stage).append(" · ").append(e.format).append(" · +").append((e.time-startedAt)/1000).append("秒\n");
             if(e.point!=null){
                 if(exact)text.append("  坐标 ").append(e.point.format()).append('\n');
                 if(reference!=null){
@@ -156,6 +176,7 @@ final class GoogleGeoDiagnostic {
                     if(f!=null)text.append("  WGS→GCJ 候选位移：").append(GoogleGeoPolicy.delta(e.point,f)).append('\n');
                     if(r!=null)text.append("  GCJ→WGS 候选位移：").append(GoogleGeoPolicy.delta(e.point,r)).append('\n');
                 }
+                if(GoogleGeoPolicy.IN.equals(e.stage))appendGpsComparison(text,e);
                 if(GoogleGeoPolicy.OUT.equals(e.stage))outgoing=e;
                 else if(outgoing!=null&&e.time-outgoing.time<=15_000)
                     text.append("  与最近发出坐标：").append(GoogleGeoPolicy.delta(outgoing.point,e.point)).append('\n');
@@ -164,8 +185,30 @@ final class GoogleGeoDiagnostic {
         text.append("仅观察 geo: 跳转；双向候选是经验近似，参考点须对应同一目标。未确认坐标系或地图 Marker 渲染。");
         return text.toString();
     }
+    private static void appendGpsComparison(StringBuilder text,Event e){
+        GoogleGeoReferencePolicy.Match m=GoogleGeoReferencePolicy.match(samples,e.time);
+        if(m.nearest==null){text.append("  GPS 对照：无75秒内的合格本机样本\n");return;}
+        text.append("  GPS 对照：").append(m.bracketed?"前后均有合格样本，位置相近（仅本机）":"仅近邻样本或前后不稳定，证据不足").append('\n');
+        if(m.before!=null&&m.after!=null)text.append(String.format(java.util.Locale.US,"  前后代表点距离 %.1f m\n",m.drift));
+        GoogleGeoReferencePolicy.Sample n=m.nearest;
+        text.append("  最近GPS时间差 ").append(GoogleGeoReferencePolicy.timing(n,e.time)).append("；").append(GoogleGeoReferencePolicy.quality(n)).append('\n');
+        GoogleGeoPolicy.Point rawGps=n.representative.point, gcjGps=GoogleGeoPolicy.forward(rawGps);
+        GoogleGeoPolicy.Point forward=GoogleGeoPolicy.forward(e.point),reverse=GoogleGeoPolicy.reverse(e.point);
+        text.append("  以GPS原始数值（WGS假设）为基准：\n");
+        appendCandidates(text,rawGps,e.point,forward,reverse);
+        if(gcjGps!=null){
+            text.append("  以GPS→GCJ近似参考为基准：\n");
+            appendCandidates(text,gcjGps,e.point,forward,reverse);
+        }
+        text.append("  仅当跳转目标是本机且静止时适用；不能由距离判定地图内部坐标系。\n");
+    }
+    private static void appendCandidates(StringBuilder text,GoogleGeoPolicy.Point ref,GoogleGeoPolicy.Point raw,GoogleGeoPolicy.Point forward,GoogleGeoPolicy.Point reverse){
+        text.append("    原始：").append(GoogleGeoPolicy.delta(ref,raw)).append('\n');
+        if(forward!=null)text.append("    WGS→GCJ：").append(GoogleGeoPolicy.delta(ref,forward)).append('\n');
+        if(reverse!=null)text.append("    GCJ→WGS：").append(GoogleGeoPolicy.delta(ref,reverse)).append('\n');
+    }
     static void show(Activity activity){
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Google 定位诊断 RC2（只读）")
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Google 定位诊断 RC3（只读）")
                 .setMessage(report(true)+"\n\n请只使用已获授权的共享位置。仅本机内存；采集 5 分钟，10 分钟清除。不读取姓名、链接全文或额外参数。")
                 .setPositiveButton("开始新诊断",(d,w)->{start();show(activity);})
                 .setNeutralButton("更多操作",(d,w)->actions(activity))
@@ -178,7 +221,7 @@ final class GoogleGeoDiagnostic {
         if(remaining>0){Runnable close=dialog::dismiss;timer.postDelayed(close,remaining);dialog.setOnDismissListener(d->timer.removeCallbacks(close));}
     }
     private static void actions(Activity activity){
-        String[] items={"停止采集并刷新","输入参考坐标（可选）","复制脱敏报告","清除全部记录","刷新","手动地图预览（最近接收坐标）"};
+        String[] items={"停止采集并刷新","输入参考坐标（可选）","复制脱敏报告","清除全部记录","刷新","手动地图预览（最近接收坐标）","采集本机 GPS 参考（前台30秒）"};
         new AlertDialog.Builder(activity).setTitle("定位诊断").setItems(items,(d,w)->{
             if(w==0)stop();
             if(w==1){referenceDialog(activity);return;}
@@ -189,6 +232,7 @@ final class GoogleGeoDiagnostic {
             }
             if(w==3)clear();
             if(w==5){preview(activity);return;}
+            if(w==6){activity.startActivityForResult(new Intent(activity,GoogleGeoReferenceActivity.class),GPS_REFERENCE_REQUEST);return;}
             show(activity);
         }).setNegativeButton("返回",(d,w)->show(activity)).show();
     }
@@ -221,8 +265,13 @@ final class GoogleGeoDiagnostic {
                     }
                     if(selected==null){Toast.makeText(activity,"该候选不适用或无法收敛",Toast.LENGTH_SHORT).show();return;}
                     new AlertDialog.Builder(activity).setTitle("在 Google Maps 预览")
-                            .setMessage("候选仅用于中国大陆坐标问题的人工验证。继续将停止本轮采集，使用普通地图查询打开所选坐标；不会启动导航、修改共享位置或原始 Intent。")
-                            .setPositiveButton("打开地图",(confirm,which)->{
+                            .setMessage("仅人工验证：地图居中模式只移动视图，尽量避免地点搜索匹配；图钉模式使用普通 geo 查询，可能吸附附近地点。两种方式均停止采集，不启动导航，不修改共享位置。")
+                            .setPositiveButton("地图居中",(confirm,which)->openPreview(activity,session,selected,true))
+                            .setNeutralButton("图钉搜索",(confirm,which)->openPreview(activity,session,selected,false))
+                            .setNegativeButton("取消",null).show();
+                }).setNegativeButton("返回",(d,w)->show(activity)).show();
+    }
+    private static void openPreview(Activity activity,long session,GoogleGeoPolicy.Point selected,boolean center){
                                 synchronized(GoogleGeoDiagnostic.class){
                                     expire(SystemClock.elapsedRealtime());
                                     if(session!=generation||retainUntil==0){
@@ -231,12 +280,10 @@ final class GoogleGeoDiagnostic {
                                     stop();
                                 }
                                 try{
-                                    activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(GoogleGeoPolicy.previewUri(selected))).setPackage(GoogleGeoPolicy.MAPS));
+                                    activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(center?GoogleGeoPolicy.centerUri(selected):GoogleGeoPolicy.previewUri(selected))).setPackage(GoogleGeoPolicy.MAPS));
                                 }catch(android.content.ActivityNotFoundException|SecurityException ignored){
                                     Toast.makeText(activity,"无法打开 Google Maps",Toast.LENGTH_SHORT).show();
                                 }
-                            }).setNegativeButton("取消",null).show();
-                }).setNegativeButton("返回",(d,w)->show(activity)).show();
     }
     private static void referenceDialog(Activity activity){
         EditText input=new EditText(activity);input.setSingleLine(true);input.setHint("纬度, 经度");

@@ -474,6 +474,7 @@ public final class MainActivity extends ToolActivity {
     }
     @Override protected void onActivityResult(int request,int result,Intent intent){
         super.onActivityResult(request,result,intent);
+        if(request==GoogleGeoDiagnostic.GPS_REFERENCE_REQUEST){GoogleGeoDiagnostic.show(this);return;}
         if(request!=BACKUP_EXPORT&&request!=BACKUP_IMPORT)return;
         if(result!=RESULT_OK||intent==null||intent.getData()==null||backupBusy)return;
         final android.net.Uri uri=intent.getData();
