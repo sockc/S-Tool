@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <queries>
         <package android:name="com.autonavi.minimap" />
         <package android:name="com.ganji.android.haoche" />
@@ -46,6 +49,7 @@
             android:name=".AppSelectorActivity"
             android:exported="false" />
 
+        <activity android:name=".GoogleGeoReferenceActivity" android:exported="false" />
         <activity android:name=".NetworkFirewallActivity" android:exported="false" />
         <activity android:name=".AppConfigActivity" android:exported="false" />
         <activity android:name=".TemplateActivity" android:exported="false" />

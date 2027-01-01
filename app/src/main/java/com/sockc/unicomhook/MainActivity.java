@@ -250,6 +250,7 @@ public final class MainActivity extends ToolActivity {
         body.addView(heading("更多功能",null,null),topMargin(dp(16)));
         LinearLayout more=ToolUi.group(this);
         ToolUi.addEntry(more,linkRow("shield","隐私增强","六类独立保护，按应用设置",()->showPage(3)));
+        ToolUi.addEntry(more,linkRow("location","Google 定位诊断","查找中心 → 地图 · 只读",()->GoogleGeoDiagnostic.show(this)));
         ToolUi.addEntry(more,linkRow("location","定位保护","阻断原生定位入口",()->openAppSelector(FeatureRegistry.UNIVERSAL_LOCATION)));
         ToolUi.addEntry(more,linkRow("chart","广告与通知统计","查看实际记录",()->showPage(2)));
         ToolUi.addEntry(more,linkRow("shield","应用断网","Root 防火墙 · 按应用控制联网",()->openNetworkFirewall()));
@@ -473,6 +474,7 @@ public final class MainActivity extends ToolActivity {
     }
     @Override protected void onActivityResult(int request,int result,Intent intent){
         super.onActivityResult(request,result,intent);
+        if(request==GoogleGeoDiagnostic.GPS_REFERENCE_REQUEST){GoogleGeoDiagnostic.show(this);return;}
         if(request!=BACKUP_EXPORT&&request!=BACKUP_IMPORT)return;
         if(result!=RESULT_OK||intent==null||intent.getData()==null||backupBusy)return;
         final android.net.Uri uri=intent.getData();
